@@ -40,19 +40,18 @@
   },
   "scripts": {
     "test": "node tests/run.mjs",
-    "test:types": "npx -y -p typescript@7 -p @types/node@22 tsc -p ts-tests",
+    "test:types": "tsc -p ts-tests",
     "fuzz": "node tests/fuzz/differential.mjs",
     "bench": "node bench/compare.mjs",
-    "format": "npx -y prettier@3 --write re2.js lib tests bench ts-tests package.json README.md"
-  },
-  "devDependencies": {
-    "re2": "1.27.0"
-  },
-  "allowScripts": {
-    "re2@1.27.0": true
+    "format": "prettier --write ."
   },
   "prettier": {
     "singleQuote": true,
     "printWidth": 100
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "prettier": "3.10.3",
+    "typescript": "7.0.2"
   }
 }

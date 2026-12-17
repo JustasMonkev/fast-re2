@@ -73,7 +73,14 @@ rows. 129 rows are at least 5 times as fast, 16 are slower.
 
 <!-- bench:end -->
 
-To run it, `re2` has to be installed. Both engines get the same texts, and their answers are compared as well.
+To run it or `npm run fuzz`, install `re2` first. It is not a dependency, not even for development:
+
+```sh
+npm install --no-save re2@1.27.0
+npm explore re2 -- npm run install # npm 12 does not do this by itself
+```
+
+Both engines get the same texts, and their answers are compared as well.
 
 Where it is not faster:
 
