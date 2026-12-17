@@ -43,7 +43,8 @@
     "test:types": "tsc -p ts-tests",
     "fuzz": "node tests/fuzz/differential.mjs",
     "bench": "node bench/compare.mjs",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "npm-publish": "npm test && npm run test:types && npm publish"
   },
   "prettier": {
     "singleQuote": true,
