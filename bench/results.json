@@ -1,0 +1,2141 @@
+{
+  "environment": {
+    "date": "2026-12-17T14:21:22.163Z",
+    "node": "v26.5.0",
+    "platform": "darwin arm64",
+    "cpu": "Apple M4 Pro",
+    "original": "1.27.0",
+    "rounds": 3,
+    "budget": 100,
+    "loadAverage": [
+      6.8,
+      1.2
+    ]
+  },
+  "sizes": {
+    "original": 14885777,
+    "fast": 356736
+  },
+  "rows": [
+    {
+      "group": "test, short lines",
+      "name": "test /error/i on log lines",
+      "original": 315.1025,
+      "fast": 52.0825,
+      "originalMean": 325.2416579973992,
+      "fastMean": 52.28964031785864,
+      "speedup": 6.050064801036816,
+      "speedupByMean": 6.220001821016895
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /(error|warn(ing)?|fatal)/i on log lines",
+      "original": 378.8525,
+      "fast": 67.1875,
+      "originalMean": 385.53107087827425,
+      "fastMean": 67.37583602802479,
+      "speedup": 5.638734883720931,
+      "speedupByMean": 5.722097024783688
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /\\[ref=e\\d+\\]/ on snapshot lines",
+      "original": 305.625,
+      "fast": 29.27,
+      "originalMean": 317.0197877059569,
+      "fastMean": 29.48016676355181,
+      "speedup": 10.441578407926205,
+      "speedupByMean": 10.753663310273687
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /heading \"[^\"]*\"/ on snapshot lines",
+      "original": 295.1025,
+      "fast": 27.1875,
+      "originalMean": 307.97454433497535,
+      "fastMean": 27.578218278164922,
+      "speedup": 10.854344827586207,
+      "speedupByMean": 11.167311144926808
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /^\\s*- (button|textbox|link) / on snapshot lines",
+      "original": 310.835,
+      "fast": 27.71,
+      "originalMean": 320.3971895006402,
+      "fastMean": 27.7714158643784,
+      "speedup": 11.217430530494406,
+      "speedupByMean": 11.536941114752615
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /[\\w.+-]+@[\\w-]+\\.[\\w.-]+/ on log lines",
+      "original": 406.145,
+      "fast": 43.02,
+      "originalMean": 414.2214817880795,
+      "fastMean": 42.802620824449185,
+      "speedup": 9.440841469084146,
+      "speedupByMean": 9.677479411528768
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /\\d{4}-\\d{2}-\\d{2}/ on log lines",
+      "original": 291.25,
+      "fast": 15.1025,
+      "originalMean": 298.0404558998808,
+      "fastMean": 15.13492997925311,
+      "speedup": 19.284886608177455,
+      "speedupByMean": 19.692225620365157
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b/ on log lines",
+      "original": 402.6025,
+      "fast": 81.355,
+      "originalMean": 412.4594934102142,
+      "fastMean": 81.18402272727273,
+      "speedup": 4.948712433163297,
+      "speedupByMean": 5.0805500830602925
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /\\bv?\\d+\\.\\d+\\.\\d+(?:-[\\w.]+)?\\b/ on log lines",
+      "original": 400.78125,
+      "fast": 134.6875,
+      "originalMean": 411.27362664473685,
+      "fastMean": 134.94628440366972,
+      "speedup": 2.9756380510440836,
+      "speedupByMean": 3.047683961527085
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /chrome|firefox|version/\\d+.*safari/i on user agents",
+      "original": 384.0625,
+      "fast": 71.77,
+      "originalMean": 390.19190327613103,
+      "fastMean": 72.09947664359862,
+      "speedup": 5.351295806047095,
+      "speedupByMean": 5.411854862760288
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /bot|crawler|spider|curl|wget/i on user agents",
+      "original": 370.1025,
+      "fast": 90.4175,
+      "originalMean": 376.3562293233083,
+      "fastMean": 90.93560545454545,
+      "speedup": 4.093261813255177,
+      "speedupByMean": 4.13871142598189
+    },
+    {
+      "group": "test, short lines",
+      "name": "test /\\btimeout after \\d{4,}ms/ on log lines",
+      "original": 394.585,
+      "fast": 32.3975,
+      "originalMean": 400.59435599999995,
+      "fastMean": 32.50411818332505,
+      "speedup": 12.179489158114052,
+      "speedupByMean": 12.324418516466908
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /(link|button|heading) \"([^\"]*)\" \\[ref=(e\\d+)\\]/ on snapshot lines",
+      "original": 635.3125,
+      "fast": 73.9575,
+      "originalMean": 642.8264138817481,
+      "fastMean": 75.71429285281648,
+      "speedup": 8.590237636480412,
+      "speedupByMean": 8.490159382870544
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})/ on log lines",
+      "original": 1176.145,
+      "fast": 76.77,
+      "originalMean": 1180.1839268867925,
+      "fastMean": 79.20788169147926,
+      "speedup": 15.320372541357301,
+      "speedupByMean": 14.899829432173163
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})/ on log lines",
+      "original": 1397.8125,
+      "fast": 90.3125,
+      "originalMean": 1407.7252387640451,
+      "fastMean": 92.55386195410807,
+      "speedup": 15.477508650519031,
+      "speedupByMean": 15.209794697298012
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /^(\\S+) (\\w+) +\\[(\\w+)\\] (.*)$/ on log lines",
+      "original": 1231.14625,
+      "fast": 109.375,
+      "originalMean": 1238.8040717821782,
+      "fastMean": 111.04863454706927,
+      "speedup": 11.256194285714285,
+      "speedupByMean": 11.155509267041879
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /^(https?)://([^/:]+)(?::(\\d+))?(/[^?]*)?(?:\\?(.*))?$/ on URLs",
+      "original": 1351.6675,
+      "fast": 409.895,
+      "originalMean": 1351.449810810811,
+      "fastMean": 411.42305921052633,
+      "speedup": 3.2975945059100504,
+      "speedupByMean": 3.28481785489634
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /(?:Chrome|Firefox|Version)/(\\d+)\\.(\\d+)/ on user agents",
+      "original": 774.68875,
+      "fast": 76.98,
+      "originalMean": 782.349578125,
+      "fastMean": 77.93497272443891,
+      "speedup": 10.063506755001299,
+      "speedupByMean": 10.03849171656501
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /([\\w.+-]+)@([\\w-]+\\.[\\w.-]+)/ on log lines",
+      "original": 543.69875,
+      "fast": 31.5625,
+      "originalMean": 546.2222652838428,
+      "fastMean": 31.6242917625781,
+      "speedup": 17.22609900990099,
+      "speedupByMean": 17.272237094972756
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /v(\\d+)\\.(\\d+)\\.(\\d+)(?:-([\\w.]+))?/ on log lines",
+      "original": 451.7725,
+      "fast": 55.2075,
+      "originalMean": 456.6261633211679,
+      "fastMean": 55.27235797966401,
+      "speedup": 8.183172576189829,
+      "speedupByMean": 8.26138380941105
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /ERROR/ on log lines",
+      "original": 400.73,
+      "fast": 28.75,
+      "originalMean": 404.2514135702747,
+      "fastMean": 28.895772488565136,
+      "speedup": 13.938434782608697,
+      "speedupByMean": 13.98998465018536
+    },
+    {
+      "group": "exec, short lines",
+      "name": "exec /key=(\\d+)/d on log lines",
+      "original": 512.395,
+      "fast": 40.3125,
+      "originalMean": 515.822762886598,
+      "fastMean": 40.72237682636765,
+      "speedup": 12.710573643410852,
+      "speedupByMean": 12.66681375416682
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "match /error|warn/i on log lines",
+      "original": 567.1875,
+      "fast": 74.5825,
+      "originalMean": 573.2289073226544,
+      "fastMean": 75.80454442086113,
+      "speedup": 7.604833573559482,
+      "speedupByMean": 7.561933281204496
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "match /\\d+/g on log lines",
+      "original": 1507.2925,
+      "fast": 263.4375,
+      "originalMean": 1515.8692575757575,
+      "fastMean": 266.6739632196162,
+      "speedup": 5.721632265717675,
+      "speedupByMean": 5.684354180191867
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "match /\"([^\"]*)\"/ on snapshot lines",
+      "original": 729.9475,
+      "fast": 49.79,
+      "originalMean": 731.4321929824562,
+      "fastMean": 50.32582930756844,
+      "speedup": 14.660524201646917,
+      "speedupByMean": 14.533932238101379
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "match /[a-z]+/gi on snapshot lines",
+      "original": 1113.48875,
+      "fast": 195.9375,
+      "originalMean": 1118.2417857142857,
+      "fastMean": 197.71786758893282,
+      "speedup": 5.682877192982456,
+      "speedupByMean": 5.655744720245399
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "matchAll /(\\w+)=(\\w+)/g on URLs",
+      "original": 5313.905,
+      "fast": 255,
+      "originalMean": 5725.636647727273,
+      "fastMean": 258.0628766769866,
+      "speedup": 20.8388431372549,
+      "speedupByMean": 22.186982961109766
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "matchAll /\\[(\\w+)=(\\w+)\\]/g on snapshot lines",
+      "original": 8806.66625,
+      "fast": 327.1875,
+      "originalMean": 9172.347232142856,
+      "fastMean": 330.4753863936592,
+      "speedup": 26.916267430754537,
+      "speedupByMean": 27.755008723151445
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "exec loop /\\b\\w{6,}\\b/g on log lines",
+      "original": 2094.1675,
+      "fast": 387.3975,
+      "originalMean": 2090.9785,
+      "fastMean": 393.00531004709575,
+      "speedup": 5.405733129408424,
+      "speedupByMean": 5.3204840915493685
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "search /\\[ref=/ on snapshot lines",
+      "original": 322.395,
+      "fast": 29.7925,
+      "originalMean": 327.9945052424639,
+      "fastMean": 30.07296595776104,
+      "speedup": 10.82134765461106,
+      "speedupByMean": 10.906623101397726
+    },
+    {
+      "group": "match, matchAll, search",
+      "name": "search /\\d{3}ms$/ on log lines",
+      "original": 305.3125,
+      "fast": 22.6025,
+      "originalMean": 311.33381070983813,
+      "fastMean": 22.73129905014014,
+      "speedup": 13.507908417210485,
+      "speedupByMean": 13.696261266155782
+    },
+    {
+      "group": "replace, split",
+      "name": "replace \"***\" /[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g on log lines",
+      "original": 774.79125,
+      "fast": 50.105,
+      "originalMean": 791.7998496835443,
+      "fastMean": 50.70009024538633,
+      "speedup": 15.463351960882148,
+      "speedupByMean": 15.617326238499102
+    },
+    {
+      "group": "replace, split",
+      "name": "replace \"$3/$2/$1\" /(\\d{4})-(\\d{2})-(\\d{2})/ on log lines",
+      "original": 750.105,
+      "fast": 105.835,
+      "originalMean": 763.0595960365854,
+      "fastMean": 108.10711197578901,
+      "speedup": 7.08749468512307,
+      "speedupByMean": 7.0583663007062425
+    },
+    {
+      "group": "replace, split",
+      "name": "replace \"-\" /[^a-z0-9]+/gi on snapshot lines",
+      "original": 1105,
+      "fast": 277.395,
+      "originalMean": 1112.5759555555555,
+      "fastMean": 279.7646812080537,
+      "speedup": 3.983489248183998,
+      "speedupByMean": 3.976827778085976
+    },
+    {
+      "group": "replace, split",
+      "name": "replace \"\" /^\\s+|\\s+$/g on snapshot lines",
+      "original": 730.0525,
+      "fast": 144.48,
+      "originalMean": 740.0366715976331,
+      "fastMean": 145.3814215116279,
+      "speedup": 5.05296580841639,
+      "speedupByMean": 5.090311154637069
+    },
+    {
+      "group": "replace, split",
+      "name": "replace \"$<b>=$<a>\" /(?<a>\\w+)=(?<b>\\w+)/g on URLs",
+      "original": 786.97875,
+      "fast": 68.3325,
+      "originalMean": 802.4385817307692,
+      "fastMean": 69.54421766342142,
+      "speedup": 11.51690264515421,
+      "speedupByMean": 11.538537763332013
+    },
+    {
+      "group": "replace, split",
+      "name": "replace function /\\d+/g on log lines",
+      "original": 3183.23,
+      "fast": 690.2075,
+      "originalMean": 3195.74746835443,
+      "fastMean": 698.1560376044567,
+      "speedup": 4.611989872610773,
+      "speedupByMean": 4.577411490015638
+    },
+    {
+      "group": "replace, split",
+      "name": "replace function /(\\w+)-(\\w+)/ on URLs",
+      "original": 772.34375,
+      "fast": 93.6475,
+      "originalMean": 772.937885802469,
+      "fastMean": 95.45748949980909,
+      "speedup": 8.247350436477216,
+      "speedupByMean": 8.097194781180736
+    },
+    {
+      "group": "replace, split",
+      "name": "replace (no match) /password=\\S+/g on log lines",
+      "original": 643.0225,
+      "fast": 61.7725,
+      "originalMean": 656.7815157480316,
+      "fastMean": 62.18468291469783,
+      "speedup": 10.409526893034927,
+      "speedupByMean": 10.561789253616926
+    },
+    {
+      "group": "replace, split",
+      "name": "split /\\s*,\\s*/ on CSV lines",
+      "original": 1351.46,
+      "fast": 255.83375,
+      "originalMean": 1357.4274459459457,
+      "fastMean": 257.46482510288064,
+      "speedup": 5.282571201024102,
+      "speedupByMean": 5.27228309887974
+    },
+    {
+      "group": "replace, split",
+      "name": "split /\\s+/ on log lines",
+      "original": 1311.8225,
+      "fast": 259.48,
+      "originalMean": 1315.7911052631578,
+      "fastMean": 261.3317972831766,
+      "speedup": 5.05558231848312,
+      "speedupByMean": 5.034944537718765
+    },
+    {
+      "group": "replace, split",
+      "name": "split /[/?&=]/ on URLs",
+      "original": 1001.5625,
+      "fast": 153.2275,
+      "originalMean": 1006.891234939759,
+      "fastMean": 154.01810344827587,
+      "speedup": 6.5364409130214876,
+      "speedupByMean": 6.537486259061129
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "one pattern /^/admin/i",
+      "original": 267.0825,
+      "fast": 24.48,
+      "originalMean": 272.72740458015267,
+      "fastMean": 25.822826508829806,
+      "speedup": 10.910232843137255,
+      "speedupByMean": 10.561485377555274
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "one pattern /\\.(pdf|zip|docx?)$/i",
+      "original": 273.855,
+      "fast": 29.895,
+      "originalMean": 282.7642824858757,
+      "fastMean": 30.805386721083018,
+      "speedup": 9.160561966884096,
+      "speedupByMean": 9.179053165151586
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "one pattern //page/\\d+/i",
+      "original": 284.5825,
+      "fast": 41.25,
+      "originalMean": 293.95796709753233,
+      "fastMean": 41.70082707159256,
+      "speedup": 6.898969696969696,
+      "speedupByMean": 7.049211915937811
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "one pattern /[?&]utm_/i",
+      "original": 301.4575,
+      "fast": 25.3125,
+      "originalMean": 309.8645879801735,
+      "fastMean": 25.58867058480668,
+      "speedup": 11.909432098765432,
+      "speedupByMean": 12.109444566618327
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "one pattern /^/(de|fr|es)//i",
+      "original": 276.355,
+      "fast": 24.895,
+      "originalMean": 285.27852622576967,
+      "fastMean": 25.197238733488735,
+      "speedup": 11.10082345852581,
+      "speedupByMean": 11.321817015076986
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "one pattern //logout$/i",
+      "original": 270.3125,
+      "fast": 29.5825,
+      "originalMean": 276.14470198675497,
+      "fastMean": 29.900388267039776,
+      "speedup": 9.137581340319446,
+      "speedupByMean": 9.2354888344764
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "one pattern //\\d{4}/\\d{2}//i",
+      "original": 293.335,
+      "fast": 32.5,
+      "originalMean": 298.83288829151735,
+      "fastMean": 33.06991508491508,
+      "speedup": 9.025692307692307,
+      "speedupByMean": 9.036397206469715
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "some() over 3 patterns",
+      "original": 740.1025,
+      "fast": 75.3125,
+      "originalMean": 756.409501510574,
+      "fastMean": 76.31013655782728,
+      "speedup": 9.82708713692946,
+      "speedupByMean": 9.912307009664074
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "some() over 10 patterns",
+      "original": 1978.1775,
+      "fast": 184.7925,
+      "originalMean": 2022.383306451613,
+      "fastMean": 186.5231189410887,
+      "speedup": 10.704858151710702,
+      "speedupByMean": 10.842534254911106
+    },
+    {
+      "group": "URL exclusion (auditSite)",
+      "name": "whole crawl: compile 5 patterns, 400 URLs",
+      "original": 528416.5,
+      "fast": 72792,
+      "originalMean": 539267.4408602151,
+      "fastMean": 74557.93070044709,
+      "speedup": 7.25926612814595,
+      "speedupByMean": 7.23286491180718
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "word, 50 lines",
+      "original": 20500,
+      "fast": 2750,
+      "originalMean": 21238.53557018475,
+      "fastMean": 2868.5411491351365,
+      "speedup": 7.454545454545454,
+      "speedupByMean": 7.403950114708362
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "word, i, 50 lines",
+      "original": 21375,
+      "fast": 3917,
+      "originalMean": 22388.68479964182,
+      "fastMean": 4057.2949243315616,
+      "speedup": 5.456982384477917,
+      "speedupByMean": 5.518130975733875
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "role and name, 50 lines",
+      "original": 25208,
+      "fast": 3291,
+      "originalMean": 26151.95920502092,
+      "fastMean": 3456.38417669017,
+      "speedup": 7.659677909450015,
+      "speedupByMean": 7.566276741280539
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "ref, 50 lines",
+      "original": 20625,
+      "fast": 2708,
+      "originalMean": 21380.747327917914,
+      "fastMean": 2863.88590411822,
+      "speedup": 7.616322008862629,
+      "speedupByMean": 7.465642153262027
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "no literal, 50 lines",
+      "original": 25000,
+      "fast": 3833,
+      "originalMean": 25494.921233749683,
+      "fastMean": 3896.9556932429273,
+      "speedup": 6.522306287503262,
+      "speedupByMean": 6.542266127879322
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "alternatives, i, 50 lines",
+      "original": 35500,
+      "fast": 5625,
+      "originalMean": 36236.26376811594,
+      "fastMean": 5717.077921335468,
+      "speedup": 6.311111111111111,
+      "speedupByMean": 6.338249061270694
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "word, 500 lines",
+      "original": 172625,
+      "fast": 20084,
+      "originalMean": 177266.25309734512,
+      "fastMean": 20342.21216436127,
+      "speedup": 8.595150368452499,
+      "speedupByMean": 8.714207268367224
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "word, i, 500 lines",
+      "original": 169375,
+      "fast": 31166,
+      "originalMean": 176897.0176678445,
+      "fastMean": 31964.775007989774,
+      "speedup": 5.434608226913944,
+      "speedupByMean": 5.534123660298817
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "role and name, 500 lines",
+      "original": 175396,
+      "fast": 17667,
+      "originalMean": 178777.61428571428,
+      "fastMean": 18767.323888159128,
+      "speedup": 9.927888153053717,
+      "speedupByMean": 9.526004631833016
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "ref, 500 lines",
+      "original": 168250,
+      "fast": 15917,
+      "originalMean": 171657.89022298457,
+      "fastMean": 16020.083133109083,
+      "speedup": 10.57045925739775,
+      "speedupByMean": 10.715168504226746
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "no literal, 500 lines",
+      "original": 181625,
+      "fast": 30625,
+      "originalMean": 184865.988909427,
+      "fastMean": 30723.305376344088,
+      "speedup": 5.930612244897959,
+      "speedupByMean": 6.017125652494656
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "alternatives, i, 500 lines",
+      "original": 214958,
+      "fast": 36583,
+      "originalMean": 217558.0608695652,
+      "fastMean": 36786.82934902538,
+      "speedup": 5.87589864144548,
+      "speedupByMean": 5.914020444801643
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "word, 5000 lines",
+      "original": 1721312.5,
+      "fast": 165167,
+      "originalMean": 1748520.0862068965,
+      "fastMean": 167644.10720268005,
+      "speedup": 10.421648997681135,
+      "speedupByMean": 10.429952566677176
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "word, i, 5000 lines",
+      "original": 1669625,
+      "fast": 307083.5,
+      "originalMean": 1746683.1379310344,
+      "fastMean": 315079.5471698113,
+      "speedup": 5.437039111512015,
+      "speedupByMean": 5.543625898985008
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "role and name, 5000 lines",
+      "original": 1666875,
+      "fast": 163292,
+      "originalMean": 1708848.8983050848,
+      "fastMean": 172134.09466437178,
+      "speedup": 10.207940376748402,
+      "speedupByMean": 9.92742839027335
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "ref, 5000 lines",
+      "original": 1667625,
+      "fast": 157250,
+      "originalMean": 1700766.2881355933,
+      "fastMean": 157709.28346456692,
+      "speedup": 10.604928457869635,
+      "speedupByMean": 10.784186262045317
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "no literal, 5000 lines",
+      "original": 1754792,
+      "fast": 307333,
+      "originalMean": 1791875.642857143,
+      "fastMean": 307975.37846153846,
+      "speedup": 5.709741550695825,
+      "speedupByMean": 5.818243171932401
+    },
+    {
+      "group": "browser_find (compile once, test N lines)",
+      "name": "alternatives, i, 5000 lines",
+      "original": 1972500.5,
+      "fast": 346208,
+      "originalMean": 2002844.14,
+      "fastMean": 347789.1979166667,
+      "speedup": 5.697443444403365,
+      "speedupByMean": 5.758787656423702
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /\\d{5,}/ on snapshot lines",
+      "original": 359.27,
+      "fast": 43.75,
+      "originalMean": 367.59801395007344,
+      "fastMean": 43.97122845585649,
+      "speedup": 8.211885714285714,
+      "speedupByMean": 8.359966888783008
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /[A-Z]\\w+/ on snapshot lines",
+      "original": 345,
+      "fast": 94.585,
+      "originalMean": 357.28484285714285,
+      "fastMean": 100.21267935871744,
+      "speedup": 3.647512819157372,
+      "speedupByMean": 3.565265844037757
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /\\w+\\s\\w+\\s\\w+/ on snapshot lines",
+      "original": 332.71,
+      "fast": 115.835,
+      "originalMean": 339.17845528455285,
+      "fastMean": 116.26879823337983,
+      "speedup": 2.872275219061596,
+      "speedupByMean": 2.9171924062011803
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /^\\S+$/ on URLs",
+      "original": 324.895,
+      "fast": 60.3125,
+      "originalMean": 332.33633466135456,
+      "fastMean": 60.51656340755082,
+      "speedup": 5.386860103626943,
+      "speedupByMean": 5.491659075602565
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /[a-z]+\\d+/i on log lines",
+      "original": 291.98,
+      "fast": 19.0625,
+      "originalMean": 298.36526849642,
+      "fastMean": 18.91610535982635,
+      "speedup": 15.316983606557377,
+      "speedupByMean": 15.773081341050377
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /\\b[a-f\\d]{8}\\b/ on log lines",
+      "original": 404.895,
+      "fast": 78.9575,
+      "originalMean": 410.47985655737705,
+      "fastMean": 80.3038551701991,
+      "speedup": 5.12801190513884,
+      "speedupByMean": 5.1115834437511145
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /^[^\\[]*$/ on snapshot lines",
+      "original": 340.36375,
+      "fast": 19.5825,
+      "originalMean": 345.6901795580111,
+      "fastMean": 19.69905935613682,
+      "speedup": 17.38101621345589,
+      "speedupByMean": 17.548562766796206
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "test /(\\w)+\\W+(\\w+)$/ on log lines",
+      "original": 301.4575,
+      "fast": 32.0825,
+      "originalMean": 307.986875,
+      "fastMean": 32.14494584683609,
+      "speedup": 9.396321982389152,
+      "speedupByMean": 9.58119128485992
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "exec /(\\d+)\\D+(\\d+)$/ on log lines",
+      "original": 626.875,
+      "fast": 58.4375,
+      "originalMean": 631.4525820707071,
+      "fastMean": 59.402507127583746,
+      "speedup": 10.727272727272727,
+      "speedupByMean": 10.630066180783976
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "exec /([A-Z])([a-z]+)/ on user agents",
+      "original": 790,
+      "fast": 48.23,
+      "originalMean": 804.1734003215435,
+      "fastMean": 48.88375513196481,
+      "speedup": 16.379846568525814,
+      "speedupByMean": 16.450728839276486
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "exec /(\\w+)\\W+(\\w+)\\W+(\\w+)$/ on snapshot lines",
+      "original": 528.90625,
+      "fast": 54.0625,
+      "originalMean": 533.157473347548,
+      "fastMean": 54.27399446494465,
+      "speedup": 9.783236994219653,
+      "speedupByMean": 9.823442674592751
+    },
+    {
+      "group": "patterns without a literal",
+      "name": "exec /[^\\w\\s]{2,}/ on log lines",
+      "original": 459.5825,
+      "fast": 155.625,
+      "originalMean": 474.7125901328273,
+      "fastMean": 155.89130766832918,
+      "speedup": 2.9531405622489957,
+      "speedupByMean": 3.0451511199252694
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "test /ąžuolas/i on Unicode lines",
+      "original": 436.0425,
+      "fast": 24.8975,
+      "originalMean": 442.39545936395757,
+      "fastMean": 25.868126631853784,
+      "speedup": 17.513505372025303,
+      "speedupByMean": 17.101951975880453
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "test /\\p{Lu}\\p{Ll}+/ on Unicode lines",
+      "original": 409.79,
+      "fast": 76.0425,
+      "originalMean": 417.3374708333333,
+      "fastMean": 76.09551810712111,
+      "speedup": 5.388960120984976,
+      "speedupByMean": 5.4843896357449
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "test /[^\\x00-\\x7f]+ \\d+/ on Unicode lines",
+      "original": 415.9375,
+      "fast": 52.085,
+      "originalMean": 422.2712436762226,
+      "fastMean": 52.26154002926422,
+      "speedup": 7.985744456177402,
+      "speedupByMean": 8.079961735528054
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "exec /№ (\\d+) (\\S+)/ on Unicode lines",
+      "original": 1153.02,
+      "fast": 77.8125,
+      "originalMean": 1168.3643255813954,
+      "fastMean": 79.31411830003171,
+      "speedup": 14.817927710843373,
+      "speedupByMean": 14.730849319432306
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "exec /🌳 ./ on Unicode lines",
+      "original": 518.6475,
+      "fast": 30.4175,
+      "originalMean": 524.8955712788261,
+      "fastMean": 30.853888448797353,
+      "speedup": 17.05095750801348,
+      "speedupByMean": 17.012298859830935
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "exec /\\[ref=(e\\d+)\\]$/ on Unicode lines",
+      "original": 959.7925,
+      "fast": 73.4375,
+      "originalMean": 966.2998262548261,
+      "fastMean": 74.50772869487486,
+      "speedup": 13.069514893617022,
+      "speedupByMean": 12.969122038493904
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "replace /\\p{L}+/g on Unicode lines",
+      "original": 1193.02,
+      "fast": 344.48,
+      "originalMean": 1208.017355072464,
+      "fastMean": 345.8490733056708,
+      "speedup": 3.463248954946586,
+      "speedupByMean": 3.492903258424479
+    },
+    {
+      "group": "non-ASCII text",
+      "name": "split /\\s/ on Unicode lines",
+      "original": 1684.3225,
+      "fast": 257.5,
+      "originalMean": 1690.1576351351353,
+      "fastMean": 258.2214654282766,
+      "speedup": 6.5410582524271845,
+      "speedupByMean": 6.545380076485517
+    },
+    {
+      "group": "long text",
+      "name": "test /no such words/ on 10 KB log lines",
+      "original": 2081.25,
+      "fast": 335.4,
+      "originalMean": 2099.004579124579,
+      "fastMean": 335.52781609195404,
+      "speedup": 6.2052772808586765,
+      "speedupByMean": 6.2558288119675005
+    },
+    {
+      "group": "long text",
+      "name": "test /[a-z]+@[a-z]+\\.invalid/ on 10 KB log lines",
+      "original": 16181.25,
+      "fast": 625,
+      "originalMean": 15979.292811501597,
+      "fastMean": 624.7650985915493,
+      "speedup": 25.89,
+      "speedupByMean": 25.576481220741698
+    },
+    {
+      "group": "long text",
+      "name": "test /\\b\\d{9,}\\b/ on 10 KB log lines",
+      "original": 16185.4,
+      "fast": 4254.15,
+      "originalMean": 16128.609485530547,
+      "fastMean": 4279.570958083832,
+      "speedup": 3.804614317783811,
+      "speedupByMean": 3.7687444941331445
+    },
+    {
+      "group": "long text",
+      "name": "exec /the (very) last (line)$/ on 10 KB log lines",
+      "original": 1987.5,
+      "fast": 100,
+      "originalMean": 1983.9288612099645,
+      "fastMean": 102.89527430744161,
+      "speedup": 19.875,
+      "speedupByMean": 19.281049344230986
+    },
+    {
+      "group": "long text",
+      "name": "exec /(\\d+)-([A-F]+)$/ on 10 KB log lines",
+      "original": 2000,
+      "fast": 91.65,
+      "originalMean": 1995.6126061397779,
+      "fastMean": 92.37464788732395,
+      "speedup": 21.822149481723947,
+      "speedupByMean": 21.603466446486173
+    },
+    {
+      "group": "long text",
+      "name": "match /ERROR.*$/gm on 10 KB log lines",
+      "original": 10497.9,
+      "fast": 958.35,
+      "originalMean": 10496.921593291405,
+      "fastMean": 962.8244974152785,
+      "speedup": 10.954139928001252,
+      "speedupByMean": 10.902216989150773
+    },
+    {
+      "group": "long text",
+      "name": "replace \"#\" /\\d+/g on 10 KB log lines",
+      "original": 74048.95,
+      "fast": 36827.05,
+      "originalMean": 74045.13161764706,
+      "fastMean": 36663.39890510949,
+      "speedup": 2.010721738504713,
+      "speedupByMean": 2.019592668134431
+    },
+    {
+      "group": "long text",
+      "name": "test /no such words/ on 100 KB log lines",
+      "original": 17104,
+      "fast": 3104,
+      "originalMean": 17197.900482093664,
+      "fastMean": 3114.349215246637,
+      "speedup": 5.510309278350515,
+      "speedupByMean": 5.522149024874752
+    },
+    {
+      "group": "long text",
+      "name": "test /[a-z]+@[a-z]+\\.invalid/ on 100 KB log lines",
+      "original": 157916.5,
+      "fast": 4750,
+      "originalMean": 159461.84554140127,
+      "fastMean": 4775.326490438695,
+      "speedup": 33.24557894736842,
+      "speedupByMean": 33.392867662699224
+    },
+    {
+      "group": "long text",
+      "name": "test /\\b\\d{9,}\\b/ on 100 KB log lines",
+      "original": 157666.75,
+      "fast": 56625,
+      "originalMean": 157633.0644654088,
+      "fastMean": 54676.151912568304,
+      "speedup": 2.784401766004415,
+      "speedupByMean": 2.8830314305490465
+    },
+    {
+      "group": "long text",
+      "name": "exec /the (very) last (line)$/ on 100 KB log lines",
+      "original": 9562.5,
+      "fast": 187.5,
+      "originalMean": 9688.980403135498,
+      "fastMean": 190.67976910390325,
+      "speedup": 51,
+      "speedupByMean": 50.81283897431132
+    },
+    {
+      "group": "long text",
+      "name": "exec /(\\d+)-([A-F]+)$/ on 100 KB log lines",
+      "original": 9458.5,
+      "fast": 166.5,
+      "originalMean": 9582.414149888144,
+      "fastMean": 172.35706833594156,
+      "speedup": 56.807807807807805,
+      "speedupByMean": 55.59629345290927
+    },
+    {
+      "group": "long text",
+      "name": "match /ERROR.*$/gm on 100 KB log lines",
+      "original": 84729,
+      "fast": 8375,
+      "originalMean": 84919.48981324279,
+      "fastMean": 8447.944122756224,
+      "speedup": 10.11689552238806,
+      "speedupByMean": 10.052089429012106
+    },
+    {
+      "group": "long text",
+      "name": "replace \"#\" /\\d+/g on 100 KB log lines",
+      "original": 724666.5,
+      "fast": 355395.75,
+      "originalMean": 727682.3623188406,
+      "fastMean": 364273.5652173913,
+      "speedup": 2.0390409845925284,
+      "speedupByMean": 1.997626047568327
+    },
+    {
+      "group": "long text",
+      "name": "test /no such words/ on 1 MB log lines",
+      "original": 168166,
+      "fast": 31875,
+      "originalMean": 170313.00598802394,
+      "fastMean": 32094.95294117647,
+      "speedup": 5.275796078431372,
+      "speedupByMean": 5.306535463696522
+    },
+    {
+      "group": "long text",
+      "name": "test /[a-z]+@[a-z]+\\.invalid/ on 1 MB log lines",
+      "original": 1563542,
+      "fast": 53500,
+      "originalMean": 1558185.9076923076,
+      "fastMean": 54682.89937106918,
+      "speedup": 29.22508411214953,
+      "speedupByMean": 28.494939471272616
+    },
+    {
+      "group": "long text",
+      "name": "test /\\b\\d{9,}\\b/ on 1 MB log lines",
+      "original": 1565104,
+      "fast": 686896,
+      "originalMean": 1561671.7846153846,
+      "fastMean": 687694.6164383561,
+      "speedup": 2.278516689571638,
+      "speedupByMean": 2.2708797586688254
+    },
+    {
+      "group": "long text",
+      "name": "exec /the (very) last (line)$/ on 1 MB log lines",
+      "original": 75875,
+      "fast": 458,
+      "originalMean": 76420.67867036011,
+      "fastMean": 550.5710526315789,
+      "speedup": 165.66593886462883,
+      "speedupByMean": 138.80257290151778
+    },
+    {
+      "group": "long text",
+      "name": "exec /(\\d+)-([A-F]+)$/ on 1 MB log lines",
+      "original": 75500,
+      "fast": 250,
+      "originalMean": 76331.06197183099,
+      "fastMean": 500.48387096774195,
+      "speedup": 302,
+      "speedupByMean": 152.51452923794784
+    },
+    {
+      "group": "long text",
+      "name": "match /ERROR.*$/gm on 1 MB log lines",
+      "original": 824292,
+      "fast": 103208,
+      "originalMean": 825563.5655737704,
+      "fastMean": 104663.73371104816,
+      "speedup": 7.986706456863809,
+      "speedupByMean": 7.887771019644267
+    },
+    {
+      "group": "long text",
+      "name": "replace \"#\" /\\d+/g on 1 MB log lines",
+      "original": 7184270.5,
+      "fast": 3667062.5,
+      "originalMean": 7168163.571428572,
+      "fastMean": 4014596.72,
+      "speedup": 1.959135002471324,
+      "speedupByMean": 1.7855251900441376
+    },
+    {
+      "group": "long text",
+      "name": "test /Zebra/i on 100 KB snapshot lines",
+      "original": 34229.5,
+      "fast": 4062.5,
+      "originalMean": 34363.36530470914,
+      "fastMean": 4084.2906584130556,
+      "speedup": 8.425723076923077,
+      "speedupByMean": 8.413545503654476
+    },
+    {
+      "group": "long text",
+      "name": "split /\\r?\\n/ on 100 KB snapshot lines",
+      "original": 332854.5,
+      "fast": 39416.75,
+      "originalMean": 333127.3344370861,
+      "fastMean": 39559.10363924051,
+      "speedup": 8.444493774854598,
+      "speedupByMean": 8.421003101461622
+    },
+    {
+      "group": "long text",
+      "name": "test /ąžuolynas/i on 100 KB Unicode lines",
+      "original": 335437.5,
+      "fast": 42666.5,
+      "originalMean": 335995.3791946309,
+      "fastMean": 41839.64339464883,
+      "speedup": 7.861847116590299,
+      "speedupByMean": 8.03055073929248
+    },
+    {
+      "group": "long text",
+      "name": "matchAll /(\\w+)@(\\w+)/g on 100 KB log lines",
+      "original": 283666.5,
+      "fast": 15791.5,
+      "originalMean": 282902.51129943505,
+      "fastMean": 15840.795278137128,
+      "speedup": 17.96323971756958,
+      "speedupByMean": 17.859110374962455
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "match /^\\s*- button \"([^\"]*)\"/gm on 10 KB snapshot lines",
+      "original": 18545.8,
+      "fast": 4116.65,
+      "originalMean": 18475.416051660515,
+      "fastMean": 4149.013101160863,
+      "speedup": 4.50507087073227,
+      "speedupByMean": 4.452966428689086
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "replace \"\" /[ \\t]+$/gm on 10 KB snapshot lines",
+      "original": 17706.25,
+      "fast": 1620.8,
+      "originalMean": 17666.62165492958,
+      "fastMean": 1613.0940048691418,
+      "speedup": 10.924389190523199,
+      "speedupByMean": 10.952009989252138
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "matchAll /^(\\S+) (ERROR|WARN) /gm on 10 KB log lines",
+      "original": 65093.75,
+      "fast": 7352.1,
+      "originalMean": 64965.39415584416,
+      "fastMean": 7335.7888563049855,
+      "speedup": 8.853762870472382,
+      "speedupByMean": 8.855952022120634
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "match /^.*timeout.*$/gm on 10 KB log lines",
+      "original": 22520.85,
+      "fast": 24733.3,
+      "originalMean": 22418.68236607143,
+      "fastMean": 24677.072167487684,
+      "speedup": 0.910547723110139,
+      "speedupByMean": 0.9084822629650648
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "match /\\d+ms$/gm on 10 KB log lines",
+      "original": 19439.6,
+      "fast": 2391.65,
+      "originalMean": 19403.91569767442,
+      "fastMean": 2382.6319182389934,
+      "speedup": 8.128112391027114,
+      "speedupByMean": 8.143899839978591
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "match /^\\s*- button \"([^\"]*)\"/gm on 100 KB snapshot lines",
+      "original": 186604.5,
+      "fast": 56292,
+      "originalMean": 186052.49256505576,
+      "fastMean": 56255.36839145107,
+      "speedup": 3.3149381794926454,
+      "speedupByMean": 3.3072842269988496
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "replace \"\" /[ \\t]+$/gm on 100 KB snapshot lines",
+      "original": 172896,
+      "fast": 16937.5,
+      "originalMean": 173745.39236111112,
+      "fastMean": 17099.011778563014,
+      "speedup": 10.207881918819188,
+      "speedupByMean": 10.161136480351178
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "matchAll /^(\\S+) (ERROR|WARN) /gm on 100 KB log lines",
+      "original": 462146,
+      "fast": 62687.5,
+      "originalMean": 461818.97247706424,
+      "fastMean": 63138.42361111111,
+      "speedup": 7.372219341974078,
+      "speedupByMean": 7.314388704436917
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "match /^.*timeout.*$/gm on 100 KB log lines",
+      "original": 209854,
+      "fast": 238562.5,
+      "originalMean": 209777.7071129707,
+      "fastMean": 238791.85714285713,
+      "speedup": 0.8796604663348179,
+      "speedupByMean": 0.8784960660843275
+    },
+    {
+      "group": "lines of a long text (gm)",
+      "name": "match /\\d+ms$/gm on 100 KB log lines",
+      "original": 193479.5,
+      "fast": 24729,
+      "originalMean": 193315.98262548263,
+      "fastMean": 24894.471153846152,
+      "speedup": 7.82399207408306,
+      "speedupByMean": 7.765418330471971
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "exec /[ab]*a[ab]{14}/ on 100 KB of a and b",
+      "original": 12366208.5,
+      "fast": 1405395.75,
+      "originalMean": 12451089.357142856,
+      "fastMean": 1404706.0277777778,
+      "speedup": 8.799093422617792,
+      "speedupByMean": 8.863839914491061
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "match /a[ab]{9}a/g on 100 KB of a and b",
+      "original": 881187.75,
+      "fast": 359072.75,
+      "originalMean": 906851.1517857143,
+      "fastMean": 364048.1884057971,
+      "speedup": 2.4540646707387292,
+      "speedupByMean": 2.491019542651496
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "match /\\b(\\w+ ){3}failed/g on 100 KB log lines",
+      "original": 157187.5,
+      "fast": 505396,
+      "originalMean": 156973.28526645768,
+      "fastMean": 504672.71,
+      "speedup": 0.3110184884724058,
+      "speedupByMean": 0.31103977321551163
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "match /[^.]*\\btimeout\\b[^.]*\\./g on 100 KB log lines",
+      "original": 205396,
+      "fast": 245146,
+      "originalMean": 204328.91020408162,
+      "fastMean": 245763.07107843139,
+      "speedup": 0.8378517291736353,
+      "speedupByMean": 0.8314060745882903
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "match /[[:alnum:]._-]{20,}/g on 100 KB log lines",
+      "original": 166645.5,
+      "fast": 183771,
+      "originalMean": 166041.61754966888,
+      "fastMean": 184013.18198529413,
+      "speedup": 0.9068106502114044,
+      "speedupByMean": 0.9023354509620866
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "test /[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}/i on 100 KB log lines",
+      "original": 157541.75,
+      "fast": 319062.5,
+      "originalMean": 157276.66981132075,
+      "fastMean": 318474.2484076433,
+      "speedup": 0.4937645445641528,
+      "speedupByMean": 0.4938442294712898
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "test /[^\\n]{300,}/ on 100 KB log lines",
+      "original": 157333.5,
+      "fast": 175906.25,
+      "originalMean": 156894.2711598746,
+      "fastMean": 176957.97349823322,
+      "speedup": 0.8944167702966779,
+      "speedupByMean": 0.8866188285177274
+    },
+    {
+      "group": "state-heavy searches",
+      "name": "exec /(?:\\w+\\s+){5,9}\\w+\\./ on 100 KB log lines",
+      "original": 157208.5,
+      "fast": 175166.5,
+      "originalMean": 156998.05329153605,
+      "fastMean": 176586.76584507042,
+      "speedup": 0.8974803972220716,
+      "speedupByMean": 0.8890703249488093
+    },
+    {
+      "group": "same string again",
+      "name": "test /error/i on one log line",
+      "original": 46.875,
+      "fast": 26.6675,
+      "originalMean": 46.499950251069365,
+      "fastMean": 25.481717205177862,
+      "speedup": 1.7577575700759351,
+      "speedupByMean": 1.8248358176434285
+    },
+    {
+      "group": "same string again",
+      "name": "test /\\d{2}:\\d{2}/ on one log line",
+      "original": 48.0225,
+      "fast": 15.7275,
+      "originalMean": 48.43034524501259,
+      "fastMean": 15.639006943575628,
+      "speedup": 3.0534096328087745,
+      "speedupByMean": 3.0967660171611704
+    },
+    {
+      "group": "same string again",
+      "name": "test /[A-Z]\\w+$/ on one snapshot line",
+      "original": 35,
+      "fast": 12.915,
+      "originalMean": 36.234927536231886,
+      "fastMean": 14.759919707167317,
+      "speedup": 2.710027100271003,
+      "speedupByMean": 2.454954244679018
+    },
+    {
+      "group": "same string again",
+      "name": "exec /(\\w+) \"([^\"]*)\"/ on one snapshot line",
+      "original": 713.80125,
+      "fast": 115.78125,
+      "originalMean": 497.25749503968257,
+      "fastMean": 112.6272286036036,
+      "speedup": 6.165085020242914,
+      "speedupByMean": 4.415073523559759
+    },
+    {
+      "group": "same string again",
+      "name": "test /no such words/ on one 100 KB text",
+      "original": 10208.4,
+      "fast": 2991.6,
+      "originalMean": 10256.861333333332,
+      "fastMean": 3006.413050905364,
+      "speedup": 3.412354592860008,
+      "speedupByMean": 3.4116607264742074
+    },
+    {
+      "group": "same string again",
+      "name": "test /\\b\\d{9,}\\b/ on one 100 KB text",
+      "original": 145833.3,
+      "fast": 52008.2,
+      "originalMean": 145520.78260869565,
+      "fastMean": 53106.38620689655,
+      "speedup": 2.804044362235186,
+      "speedupByMean": 2.7401748264655574
+    },
+    {
+      "group": "same string again",
+      "name": "exec loop /\\w+=\\w+/g over one 10 KB text",
+      "original": 28625,
+      "fast": 1541,
+      "originalMean": 28632.60091611795,
+      "fastMean": 1532.2268710710473,
+      "speedup": 18.575600259571708,
+      "speedupByMean": 18.68691997034576
+    },
+    {
+      "group": "Buffers",
+      "name": "test /error/i on log lines",
+      "original": 66.67,
+      "fast": 63.96,
+      "originalMean": 66.78514491785762,
+      "fastMean": 64.77346178756477,
+      "speedup": 1.0423702313946217,
+      "speedupByMean": 1.0310572119318016
+    },
+    {
+      "group": "Buffers",
+      "name": "test /\\d{5,}/ on snapshot lines",
+      "original": 124.79,
+      "fast": 65.835,
+      "originalMean": 125.08572286143071,
+      "fastMean": 66.34821722399151,
+      "speedup": 1.8954963165489485,
+      "speedupByMean": 1.885291392821324
+    },
+    {
+      "group": "Buffers",
+      "name": "exec /(\\d{4})-(\\d{2})-(\\d{2})/ on log lines",
+      "original": 1318.33,
+      "fast": 214.585,
+      "originalMean": 1353.808108108108,
+      "fastMean": 224.62980233602875,
+      "speedup": 6.143626068923736,
+      "speedupByMean": 6.026841024784931
+    },
+    {
+      "group": "Buffers",
+      "name": "match /\\w+/g on URLs",
+      "original": 2258.645,
+      "fast": 501.875,
+      "originalMean": 2320.4850694444444,
+      "fastMean": 506.57957995951415,
+      "speedup": 4.500413449564134,
+      "speedupByMean": 4.580692079277846
+    },
+    {
+      "group": "Buffers",
+      "name": "replace /\\d+/g on log lines",
+      "original": 1171.145,
+      "fast": 587.5,
+      "originalMean": 1181.4101179245283,
+      "fastMean": 595.5941071428572,
+      "speedup": 1.9934382978723404,
+      "speedupByMean": 1.9835826173497706
+    },
+    {
+      "group": "Buffers",
+      "name": "split /\\s+/ on log lines",
+      "original": 2410.935,
+      "fast": 643.125,
+      "originalMean": 2479.596707920792,
+      "fastMean": 650.7368465539662,
+      "speedup": 3.7487813411078714,
+      "speedupByMean": 3.810444607604
+    },
+    {
+      "group": "Buffers",
+      "name": "test /\\p{Lu}\\p{Ll}+/ on Unicode lines",
+      "original": 107.085,
+      "fast": 95.625,
+      "originalMean": 107.01584742135674,
+      "fastMean": 95.84716024535173,
+      "speedup": 1.1198431372549018,
+      "speedupByMean": 1.116526010237707
+    },
+    {
+      "group": "Buffers",
+      "name": "test /no such words/ on a 100 KB Buffer",
+      "original": 8583,
+      "fast": 3333,
+      "originalMean": 8611.487290583478,
+      "fastMean": 3336.7568627450983,
+      "speedup": 2.575157515751575,
+      "speedupByMean": 2.58079555832514
+    },
+    {
+      "group": "Buffers",
+      "name": "test /\\b\\d{9,}\\b/ on a 100 KB Buffer",
+      "original": 148750,
+      "fast": 43333,
+      "originalMean": 148319.6948148148,
+      "fastMean": 43622.75708678587,
+      "speedup": 3.4327187132208707,
+      "speedupByMean": 3.4000531997493475
+    },
+    {
+      "group": "Buffers",
+      "name": "exec /(nobody)@(\\w+)/ on a 1000 KB Buffer",
+      "original": 100666,
+      "fast": 54604.5,
+      "originalMean": 101658,
+      "fastMean": 54891.26404494382,
+      "speedup": 1.8435476929557089,
+      "speedupByMean": 1.851988686519672
+    },
+    {
+      "group": "Buffers",
+      "name": "test /\\d+/ on a 1 MB Buffer that begins with a match",
+      "original": 43.75,
+      "fast": 28.75,
+      "originalMean": 43.81822493224932,
+      "fastMean": 28.896671195652175,
+      "speedup": 1.5217391304347827,
+      "speedupByMean": 1.516376216331875
+    },
+    {
+      "group": "Buffers",
+      "name": "exec loop /\\w+=\\w+/g over one 100 KB Buffer",
+      "original": 511854,
+      "fast": 274334,
+      "originalMean": 512809.137755102,
+      "fastMean": 274964.3873626374,
+      "speedup": 1.8658059154169735,
+      "speedupByMean": 1.865002019620754
+    },
+    {
+      "group": "Buffers",
+      "name": "exec loop /(\\d+)-(\\d+)/g over one 100 KB Buffer",
+      "original": 1420771,
+      "fast": 533375,
+      "originalMean": 1436911.3142857142,
+      "fastMean": 535771.8449197861,
+      "speedup": 2.6637375205062104,
+      "speedupByMean": 2.6819462946972203
+    },
+    {
+      "group": "RE2.Set",
+      "name": "test, 10 patterns, URLs",
+      "original": 310.8325,
+      "fast": 69.375,
+      "originalMean": 319.02489158163263,
+      "fastMean": 70.57262738179251,
+      "speedup": 4.480468468468469,
+      "speedupByMean": 4.520518838780543
+    },
+    {
+      "group": "RE2.Set",
+      "name": "test, 10 patterns, matching paths",
+      "original": 255,
+      "fast": 46.665,
+      "originalMean": 262.63179359243696,
+      "fastMean": 48.122868828794154,
+      "speedup": 5.46448087431694,
+      "speedupByMean": 5.4575257041885274
+    },
+    {
+      "group": "RE2.Set",
+      "name": "match, 10 patterns, URLs",
+      "original": 372.71,
+      "fast": 79.79,
+      "originalMean": 381.756179389313,
+      "fastMean": 81.15828518097712,
+      "speedup": 4.671136733926557,
+      "speedupByMean": 4.703847284821559
+    },
+    {
+      "group": "RE2.Set",
+      "name": "match, 10 patterns, matching paths",
+      "original": 312.5,
+      "fast": 46.875,
+      "originalMean": 322.6766129032258,
+      "fastMean": 47.70722020799543,
+      "speedup": 6.666666666666667,
+      "speedupByMean": 6.763685066881077
+    },
+    {
+      "group": "RE2.Set",
+      "name": "compile and first match, 10 patterns",
+      "original": 40875,
+      "fast": 36208,
+      "originalMean": 41160.47901234568,
+      "fastMean": 37042.17518518519,
+      "speedup": 1.1288941670349093,
+      "speedupByMean": 1.111178779501253
+    },
+    {
+      "group": "RE2.Set",
+      "name": "test, 100 patterns, URLs",
+      "original": 327.915,
+      "fast": 99.17,
+      "originalMean": 335.1833445040214,
+      "fastMean": 99.60874302788845,
+      "speedup": 3.306594736311385,
+      "speedupByMean": 3.364999239174987
+    },
+    {
+      "group": "RE2.Set",
+      "name": "test, 100 patterns, matching paths",
+      "original": 284.17,
+      "fast": 55.21,
+      "originalMean": 290.92729203025016,
+      "fastMean": 56.05906334080718,
+      "speedup": 5.147074805288897,
+      "speedupByMean": 5.189656670886167
+    },
+    {
+      "group": "RE2.Set",
+      "name": "match, 100 patterns, URLs",
+      "original": 396.04,
+      "fast": 100.415,
+      "originalMean": 403.38257258064516,
+      "fastMean": 100.71070594159113,
+      "speedup": 3.944032266095703,
+      "speedupByMean": 4.005359398578674
+    },
+    {
+      "group": "RE2.Set",
+      "name": "match, 100 patterns, matching paths",
+      "original": 369.375,
+      "fast": 59.375,
+      "originalMean": 374.7623445692884,
+      "fastMean": 59.649845520696644,
+      "speedup": 6.221052631578948,
+      "speedupByMean": 6.282704360722234
+    },
+    {
+      "group": "RE2.Set",
+      "name": "compile and first match, 100 patterns",
+      "original": 336708,
+      "fast": 215208,
+      "originalMean": 336279.61409395974,
+      "fastMean": 219960.9912087912,
+      "speedup": 1.5645700903312145,
+      "speedupByMean": 1.5288147786839015
+    },
+    {
+      "group": "RE2.Set",
+      "name": "test, 1000 patterns, URLs",
+      "original": 335.21,
+      "fast": 101.25,
+      "originalMean": 341.6920116120219,
+      "fastMean": 101.92165715450469,
+      "speedup": 3.310716049382716,
+      "speedupByMean": 3.3524966248738033
+    },
+    {
+      "group": "RE2.Set",
+      "name": "test, 1000 patterns, matching paths",
+      "original": 317.29,
+      "fast": 69.79,
+      "originalMean": 323.5957050452782,
+      "fastMean": 70.05238372093022,
+      "speedup": 4.54635334575154,
+      "speedupByMean": 4.619338955465043
+    },
+    {
+      "group": "RE2.Set",
+      "name": "match, 1000 patterns, URLs",
+      "original": 399.585,
+      "fast": 102.5,
+      "originalMean": 407.4102809446254,
+      "fastMean": 102.48778745644599,
+      "speedup": 3.8983902439024387,
+      "speedupByMean": 3.9752080814288404
+    },
+    {
+      "group": "RE2.Set",
+      "name": "match, 1000 patterns, matching paths",
+      "original": 451.045,
+      "fast": 97.085,
+      "originalMean": 455.831247723133,
+      "fastMean": 97.36132398753894,
+      "speedup": 4.645877323994438,
+      "speedupByMean": 4.681851366169526
+    },
+    {
+      "group": "RE2.Set",
+      "name": "compile and first match, 1000 patterns",
+      "original": 3095625,
+      "fast": 2869209,
+      "originalMean": 3090810.696969697,
+      "fastMean": 2937948.8857142855,
+      "speedup": 1.078912341345646,
+      "speedupByMean": 1.0520301125723115
+    },
+    {
+      "group": "500 patterns in turn",
+      "name": "test or exec, 500 different patterns",
+      "original": 399,
+      "fast": 85,
+      "originalMean": 408.6021795918368,
+      "fastMean": 104.02594175767031,
+      "speedup": 4.694117647058824,
+      "speedupByMean": 3.9278873393300344
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/@/)",
+      "original": 1468.32,
+      "fast": 246.66,
+      "originalMean": 1486.5895988112927,
+      "fastMean": 265.6525992827733,
+      "speedup": 5.9528095353928485,
+      "speedupByMean": 5.595991165999832
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/@/i)",
+      "original": 2070,
+      "fast": 250,
+      "originalMean": 2185.5626419213972,
+      "fastMean": 260.9682463465553,
+      "speedup": 8.28,
+      "speedupByMean": 8.37482211923614
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/^/@/\\d+/i)",
+      "original": 2172.5,
+      "fast": 416.66,
+      "originalMean": 2250.4641619797526,
+      "fastMean": 433.69895512681546,
+      "speedup": 5.214083425334805,
+      "speedupByMean": 5.189000654432536
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/(link|button) \"([^\"]*)@\"/)",
+      "original": 4762.5,
+      "fast": 760,
+      "originalMean": 4837.844492753623,
+      "fastMean": 814.1451363451364,
+      "speedup": 6.266447368421052,
+      "speedupByMean": 5.942238400479421
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/[\\w.+-]+_@[\\w-]+\\.[\\w.-]+/)",
+      "original": 4681.66,
+      "fast": 1021.66,
+      "originalMean": 4736.49536643026,
+      "fastMean": 1056.9972213417855,
+      "speedup": 4.582405105416675,
+      "speedupByMean": 4.481085920375083
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/(?<year>\\d{4})-(?<month>\\d{2})@/)",
+      "original": 3725,
+      "fast": 806.68,
+      "originalMean": 3804.2571482889734,
+      "fastMean": 825.4321749896823,
+      "speedup": 4.617692269549264,
+      "speedupByMean": 4.608806469576408
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/@|\\p{Lu}\\p{Ll}+/i)",
+      "original": 261808.74,
+      "fast": 851.68,
+      "originalMean": 261729.1625,
+      "fastMean": 872.0379947689626,
+      "speedup": 307.4027099380049,
+      "speedupByMean": 300.13504465403764
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/^(https?)://([^/:]+)(?::(\\d+))?(/[^?]*@)?(?:\\?(.*))?$/)",
+      "original": 9050.84,
+      "fast": 1172.5,
+      "originalMean": 9507.756492890994,
+      "fastMean": 1214.0966747572816,
+      "speedup": 7.719266524520256,
+      "speedupByMean": 7.831136260044329
+    },
+    {
+      "group": "compile only",
+      "name": "new RE2(/\\b(?:@|error|warn(?:ing)?|fatal)\\b.{0,20}\\d+/i)",
+      "original": 23253.33,
+      "fast": 1168.34,
+      "originalMean": 23287.80976744186,
+      "fastMean": 1195.2748387096774,
+      "speedup": 19.902879298834247,
+      "speedupByMean": 19.48322596046739
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/@/).exec(line)",
+      "original": 3021.68,
+      "fast": 538.34,
+      "originalMean": 3271.2544444444443,
+      "fastMean": 573.2675723703067,
+      "speedup": 5.612958353456922,
+      "speedupByMean": 5.706330869054201
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/@/i).exec(line)",
+      "original": 3860,
+      "fast": 1254.16,
+      "originalMean": 4182.806972860125,
+      "fastMean": 1247.247601246106,
+      "speedup": 3.0777572239586655,
+      "speedupByMean": 3.353629999914329
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/^/@/\\d+/i).exec(line)",
+      "original": 2592.09,
+      "fast": 1344.16,
+      "originalMean": 2785.6125069637883,
+      "fastMean": 1382.5112646855562,
+      "speedup": 1.9284088203785263,
+      "speedupByMean": 2.0148931716642173
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/(link|button) \"([^\"]*)@\"/).exec(line)",
+      "original": 9859.18,
+      "fast": 2630.83,
+      "originalMean": 10447.8075,
+      "fastMean": 2727.038365122616,
+      "speedup": 3.7475549541399484,
+      "speedupByMean": 3.8311919750092094
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/[\\w.+-]+_@[\\w-]+\\.[\\w.-]+/).exec(line)",
+      "original": 9796.25,
+      "fast": 2350.41,
+      "originalMean": 10108.013737373738,
+      "fastMean": 2400.623381294964,
+      "speedup": 4.167889857514221,
+      "speedupByMean": 4.2105787255646865
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/(?<year>\\d{4})-(?<month>\\d{2})@/).exec(line)",
+      "original": 7990,
+      "fast": 1991.66,
+      "originalMean": 8265.833223140497,
+      "fastMean": 2025.9452631578947,
+      "speedup": 4.0117289095528355,
+      "speedupByMean": 4.079988424887809
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/@|\\p{Lu}\\p{Ll}+/i).exec(line)",
+      "original": 420393.32,
+      "fast": 2354.18,
+      "originalMean": 419319.28571428574,
+      "fastMean": 2393.0423684210527,
+      "speedup": 178.57314224061034,
+      "speedupByMean": 175.22434673438553
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/^(https?)://([^/:]+)(?::(\\d+))?(/[^?]*@)?(?:\\?(.*))?$/).exec(line)",
+      "original": 10036.66,
+      "fast": 3615,
+      "originalMean": 10419.383958333334,
+      "fastMean": 3677.939705882353,
+      "speedup": 2.7763928077455047,
+      "speedupByMean": 2.8329403936853503
+    },
+    {
+      "group": "compile + first match",
+      "name": "new RE2(/\\b(?:@|error|warn(?:ing)?|fatal)\\b.{0,20}\\d+/i).exec(line)",
+      "original": 41122.92,
+      "fast": 5892.08,
+      "originalMean": 41537.61795918367,
+      "fastMean": 5963.107321428572,
+      "speedup": 6.979355338013061,
+      "speedupByMean": 6.9657672955033405
+    },
+    {
+      "group": "compile + 10 texts",
+      "name": "the patterns above in turn",
+      "original": 1392.3975,
+      "fast": 514.0625,
+      "originalMean": 1431.2951999999998,
+      "fastMean": 524.9022327044025,
+      "speedup": 2.708615197568389,
+      "speedupByMean": 2.726784362538672
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /(a+)+$/ on 5 KB",
+      "original": 862.5,
+      "fast": 14.6,
+      "originalMean": 864.1928690994309,
+      "fastMean": 15.56387596899225,
+      "speedup": 59.07534246575343,
+      "speedupByMean": 55.52555615459501
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /(a+)+$/ on 50 KB",
+      "original": 4833.5,
+      "fast": 42,
+      "originalMean": 4957.126412657411,
+      "fastMean": 54.927882037533514,
+      "speedup": 115.08333333333333,
+      "speedupByMean": 90.24790741558338
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /(a|aa)+$/ on 5 KB",
+      "original": 862.5,
+      "fast": 16.65,
+      "originalMean": 863.7031896551723,
+      "fastMean": 16.683044982698963,
+      "speedup": 51.80180180180181,
+      "speedupByMean": 51.7713157610538
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /^(.*)*x$/ on 5 KB",
+      "original": 8268.75,
+      "fast": 5127.05,
+      "originalMean": 8239.19571663921,
+      "fastMean": 5181.80621761658,
+      "speedup": 1.612769526335807,
+      "speedupByMean": 1.5900238971940759
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /(x+x+)+y/ on 5 KB",
+      "original": 8272.9,
+      "fast": 6227.05,
+      "originalMean": 8250.512355848436,
+      "fastMean": 5770.192041522491,
+      "speedup": 1.328542407721152,
+      "speedupByMean": 1.4298505658871452
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /^a*a*a*a*a*b$/ on 5 KB",
+      "original": 8295.85,
+      "fast": 5377.05,
+      "originalMean": 8257.64900990099,
+      "fastMean": 5451.24596949891,
+      "speedup": 1.5428255270083038,
+      "speedupByMean": 1.5148186407483004
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /(a?){20}a{20}$/ on 5 KB",
+      "original": 862.5,
+      "fast": 18.75,
+      "originalMean": 864.4836272475795,
+      "fastMean": 18.71559523809524,
+      "speedup": 46,
+      "speedupByMean": 46.19054944552014
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /^(([a-z])+.)+[A-Z]([a-z])+$/ on 5 KB",
+      "original": 8254.2,
+      "fast": 5112.5,
+      "originalMean": 8200.522540983608,
+      "fastMean": 5153.735478887745,
+      "speedup": 1.614513447432763,
+      "speedupByMean": 1.5911803340658466
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /\\s+$/ on 5 KB",
+      "original": 877.05,
+      "fast": 18.75,
+      "originalMean": 885.4298678720445,
+      "fastMean": 19.43496722288439,
+      "speedup": 46.775999999999996,
+      "speedupByMean": 45.55859846418798
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "test /^([a-zA-Z0-9]+([-_.]?[a-zA-Z0-9])*)@x$/ on 5 KB",
+      "original": 8297.9,
+      "fast": 5368.75,
+      "originalMean": 8260.991171617161,
+      "fastMean": 5383.486329386437,
+      "speedup": 1.545592549476135,
+      "speedupByMean": 1.5345058324980787
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "exec /(a+)+(b+)*$/ on 5 KB",
+      "original": 32875,
+      "fast": 14758.35,
+      "originalMean": 32896.435197368424,
+      "fastMean": 14824.69023668639,
+      "speedup": 2.227552538054728,
+      "speedupByMean": 2.2190301903212934
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "exec /<([a-z]+)[^>]*>.*</([a-z]+)>/ on 5 KB",
+      "original": 8318.75,
+      "fast": 11706.25,
+      "originalMean": 8346.21825,
+      "fastMean": 11606.684686774943,
+      "speedup": 0.7106246663107314,
+      "speedupByMean": 0.7190871877057167
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "compile + exec /x.{900}y/ on 1 KB",
+      "original": 3565875,
+      "fast": 1436875,
+      "originalMean": 3564444.0344827585,
+      "fastMean": 1466992.1884057971,
+      "speedup": 2.4816876903001304,
+      "speedupByMean": 2.4297634729441158
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "compile + exec /([a-z]?|_?[ -~](b*)[0-9]*){800,}b/ on 1 KB",
+      "original": 30497584,
+      "fast": 11683875,
+      "originalMean": 30517458.42857143,
+      "fastMean": 11814985.888888888,
+      "speedup": 2.610228541472756,
+      "speedupByMean": 2.582944974760471
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "compile + exec /[^yA-Z]{2,}.?x(.*y?[,.]{900}?\\W|y+)// on 1 KB",
+      "original": 151687.5,
+      "fast": 32000,
+      "originalMean": 152031.9772036474,
+      "fastMean": 32990.82915567282,
+      "speedup": 4.740234375,
+      "speedupByMean": 4.6083102818137345
+    },
+    {
+      "group": "ReDoS patterns",
+      "name": "compile + exec /(\\w+\\s?){50,900}!/ on 1 KB",
+      "original": 2180979,
+      "fast": 958,
+      "originalMean": 2176237.3695652173,
+      "fastMean": 970.2735722784057,
+      "speedup": 2276.596033402923,
+      "speedupByMean": 2242.9111043960065
+    },
+    {
+      "group": "cold process",
+      "name": "require() and first browser_find request, 50 lines each",
+      "original": 1893666.9999999972,
+      "fast": 6086208.000000001,
+      "originalMean": 1898640.1818181814,
+      "fastMean": 6089352.363636363,
+      "speedup": 0.311140697130298,
+      "speedupByMean": 0.3117967344370223
+    },
+    {
+      "group": "cold process",
+      "name": "require() and first 10 requests, 50 lines each",
+      "original": 2284460.000000001,
+      "fast": 7814624.999999999,
+      "originalMean": 2293992.9090909096,
+      "fastMean": 7819950.636363638,
+      "speedup": 0.2923313658684839,
+      "speedupByMean": 0.2933513286418444
+    },
+    {
+      "group": "cold process",
+      "name": "require() and first 100 requests, 50 lines each",
+      "original": 5011837.999999997,
+      "fast": 9944199.999999996,
+      "originalMean": 5025020.363636363,
+      "fastMean": 9978601.54545455,
+      "speedup": 0.5039960982281128,
+      "speedupByMean": 0.5035796189221885
+    },
+    {
+      "group": "cold process",
+      "name": "require() and first browser_find request, 500 lines each",
+      "original": 2089584.0000000002,
+      "fast": 6235334.000000004,
+      "originalMean": 2104977.272727273,
+      "fastMean": 6237564.545454546,
+      "speedup": 0.33511981876191377,
+      "speedupByMean": 0.3374678141424953
+    },
+    {
+      "group": "cold process",
+      "name": "require() and first 10 requests, 500 lines each",
+      "original": 4074915.000000011,
+      "fast": 8579250.999999996,
+      "originalMean": 4068378.3636363666,
+      "fastMean": 8606230.545454545,
+      "speedup": 0.47497328146711326,
+      "speedupByMean": 0.4727247709841001
+    },
+    {
+      "group": "cold process",
+      "name": "require() and first 100 requests, 500 lines each",
+      "original": 21746045.000000004,
+      "fast": 13188242.999999963,
+      "originalMean": 21777946.909090903,
+      "fastMean": 13237913.999999994,
+      "speedup": 1.648896293463812,
+      "speedupByMean": 1.645119231707572
+    },
+    {
+      "group": "package load",
+      "name": "require()",
+      "original": 1959542.0000000007,
+      "fast": 5831958.999999999,
+      "originalMean": 1964460.3809523806,
+      "fastMean": 5825500,
+      "speedup": 0.33600064746682906,
+      "speedupByMean": 0.3372174716251619
+    },
+    {
+      "group": "package load",
+      "name": "require() and first answer",
+      "original": 1997291.9999999998,
+      "fast": 6783708.000000001,
+      "originalMean": 2002410.6666666667,
+      "fastMean": 6782140.857142857,
+      "speedup": 0.29442481899279854,
+      "speedupByMean": 0.2952475787284417
+    }
+  ]
+}

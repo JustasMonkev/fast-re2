@@ -1,0 +1,58 @@
+{
+  "name": "fast-re2",
+  "version": "1.0.0",
+  "description": "Drop-in replacement for re2 in plain JavaScript: linear-time regular expressions without a native addon.",
+  "keywords": [
+    "RegExp",
+    "RegEx",
+    "re2",
+    "ReDoS",
+    "linear time",
+    "safe"
+  ],
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JustasMonkev/fast-re2.git"
+  },
+  "type": "commonjs",
+  "main": "re2.js",
+  "types": "re2.d.ts",
+  "exports": {
+    ".": {
+      "types": "./re2.d.ts",
+      "default": "./re2.js"
+    },
+    "./re2.js": {
+      "types": "./re2.d.ts",
+      "default": "./re2.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "re2.js",
+    "re2.d.ts",
+    "lib",
+    "!lib/make-tables.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "test:types": "npx -y -p typescript@7 -p @types/node@22 tsc -p ts-tests",
+    "fuzz": "node tests/fuzz/differential.mjs",
+    "bench": "node bench/compare.mjs",
+    "format": "npx -y prettier@3 --write re2.js lib tests bench ts-tests package.json README.md"
+  },
+  "devDependencies": {
+    "re2": "1.27.0"
+  },
+  "allowScripts": {
+    "re2@1.27.0": true
+  },
+  "prettier": {
+    "singleQuote": true,
+    "printWidth": 100
+  }
+}
