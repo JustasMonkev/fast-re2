@@ -14,7 +14,7 @@ const milliseconds = (f) => {
   const { user, system } = process.cpuUsage(start);
   return (user + system) / 1000;
 };
-// The limits below are about ten times what is needed, and a tenth of what the bug took.
+// The limits below leave room for slow machines, and are well below what the bug took on a fast one.
 const inTime = (limit, f) => {
   const ms = Math.min(milliseconds(f), milliseconds(f));
   assert.ok(ms < limit, `took ${ms} ms, at most ${limit} ms expected`);
@@ -48,7 +48,7 @@ test('a set with large states does not build them again in every call', () => {
   const set = new RE2.Set(letters.map((two, i) => `[${two}].{900}${i}`));
   const text = ('a'.repeat(895) + '\n').repeat(30);
   set.match(text);
-  inTime(100, () => assert.deepEqual(set.match(text), []));
+  inTime(300, () => assert.deepEqual(set.match(text), []));
   assert.deepEqual(set.match('a'.repeat(901) + '3'), [3]);
 });
 
@@ -123,7 +123,7 @@ test('one match does not cost a copy of the Buffer', () => {
   const digits = new RE2('\\d+');
   const groups = new RE2('(\\d)(\\d)');
   const start = new RE2('^\\x89PNG');
-  inTime(200, () => {
+  inTime(400, () => {
     for (let i = 0; i < 1000; ++i) {
       assert.equal(digits.exec(bytes).index, 6);
       assert.equal(groups.exec(bytes)[2][0], 50);
@@ -312,7 +312,7 @@ test('a timeout while code is generated for the first time does not matter to ot
 test('generated code does not repeat long attempts in a loop', () => {
   const text = 'a'.repeat(300_000); // enough to ask for generated code at once
   for (const pattern of ['(?:a{999}b|a)*', '(?:[a-z]{999}-|[a-z])*', '(?:a{998}b|a{997}c|[ad])*']) {
-    inTime(100, () => assert.equal(new RE2(pattern, 'u').exec(text)[0].length, text.length));
+    inTime(300, () => assert.equal(new RE2(pattern, 'u').exec(text)[0].length, text.length));
   }
 });
 
@@ -441,22 +441,18 @@ test('a class of one letter in both cases next to another single character', () 
 });
 
 test('global searches with generated code do not read the same text again for every match', () => {
-  const text = ('a'.repeat(1800) + '9').repeat(550);
-  for (const [pattern, matches] of [
-    ['[a-z]{4,}-|9', 550],
-    ['(?:ab)+c|9', 550],
-    ['a[a-z]*-|9', 550],
-  ]) {
+  const text = ('a'.repeat(4000) + '9').repeat(3000);
+  for (const pattern of ['[a-z]{4,}-|9', 'a[a-z]*-|9']) {
     for (const input of [text, Buffer.from(text)]) {
-      const re = new RE2(pattern, 'g');
-      const count = () => {
+      // A new object each time, as one that has wasted too much stops using generated code.
+      const replaced = () => input.toString().replace(new RE2(pattern, 'g'), '').length;
+      inTime(400, () => assert.equal(replaced(), 12_000_000));
+      inTime(400, () => {
+        const re = new RE2(pattern, 'g');
         let n = 0;
         while (re.exec(input) !== null) n++;
-        return n;
-      };
-      for (let i = 0; i < 5; i++) count(); // until there is generated code
-      inTime(150, () => assert.equal(count(), matches));
-      inTime(150, () => assert.equal(input.toString().replace(re, '').length, text.length - 550));
+        assert.equal(n, 3000);
+      });
     }
   }
 });

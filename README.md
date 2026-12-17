@@ -13,7 +13,7 @@ files work on every system.
 npm install fast-re2
 ```
 
-Node.js 22 or newer.
+Node.js 24.15 or newer, except 25.
 
 ## Use
 
@@ -37,13 +37,11 @@ methods, `Buffer` support, `RE2.Set`, `RE2.unicodeWarningLevel`, `RE2.getUtf8Len
 
 ## Speed
 
-<!-- bench:begin -->
-
 In a process that has warmed up, fast-re2 is typically 5 to 10 times as fast as `re2` on short strings: log lines,
 URLs, lines of a snapshot. In a process that has just started it is slower, and there are kinds of work in which it
 gains little or nothing.
 
-`npm run bench` measures 212 rows. This is the result on an Apple M4 Pro with Node.js v26.5.0 and re2 1.27.0. The median
+A benchmark of 212 rows was run on an Apple M4 Pro with Node.js v26.5.0 and re2 1.27.0. The median
 row is **5.9 times** as fast, and so is the geometric mean. It is 5.8 without the best and the worst tenth of the
 rows. 129 rows are at least 5 times as fast, 16 are slower.
 
@@ -71,16 +69,7 @@ rows. 129 rows are at least 5 times as fast, 16 are slower.
 | cold process               |    6 |           0.5x |   0.4x |   0.3x |    1.6x |
 | package load               |    2 |           0.3x |   0.3x |   0.3x |    0.3x |
 
-<!-- bench:end -->
-
-To run it or `npm run fuzz`, install `re2` first. It is not a dependency, not even for development:
-
-```sh
-npm install --no-save re2@1.27.0
-npm explore re2 -- npm run install # npm 12 does not do this by itself
-```
-
-Both engines get the same texts, and their answers are compared as well.
+Both engines got the same texts, and their answers were compared as well.
 
 Where it is not faster:
 
@@ -162,10 +151,19 @@ Found by comparing both on many millions of random patterns and texts:
 ## Development
 
 ```sh
-npm test            # unit tests, including those of node-re2; nothing to install
+npm install
+npm test            # unit tests, including those of node-re2
 npm run test:types  # type tests
-npm run fuzz        # random comparison with the installed re2; see tests/fuzz/differential.mjs
-npm run bench
+npm run npm-publish # runs both, then publishes
+```
+
+`npm run fuzz` compares the answers with those of `re2` on random patterns, see `tests/fuzz/differential.mjs`. It needs
+`re2`, which is not a dependency:
+
+```sh
+npm install --no-save re2@1.27.0
+npm explore re2 -- npm run install # npm 12 does not do this by itself
+npm run fuzz
 ```
 
 ## License

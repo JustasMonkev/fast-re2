@@ -4,5 +4,3 @@ lib/tables.js
 tests/upstream
 ts-tests/test-types.ts
 re2.d.ts
-# written by bench/compare.mjs
-bench/results.json

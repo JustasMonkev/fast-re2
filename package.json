@@ -36,13 +36,12 @@
     "!lib/make-tables.js"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "test": "node tests/run.mjs",
     "test:types": "tsc -p ts-tests",
     "fuzz": "node tests/fuzz/differential.mjs",
-    "bench": "node bench/compare.mjs",
     "format": "prettier --write .",
     "npm-publish": "npm test && npm run test:types && npm publish"
   },
@@ -51,7 +50,7 @@
     "printWidth": 100
   },
   "devDependencies": {
-    "@types/node": "22.20.8",
+    "@types/node": "24.19.5",
     "prettier": "3.10.3",
     "typescript": "7.0.2"
   }
