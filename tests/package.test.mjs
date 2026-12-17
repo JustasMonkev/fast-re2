@@ -63,8 +63,9 @@ const WORK = `
   let found = 0;
   for (let i = 0; i < 20; ++i) found += text.match(re).length;
   const last = [...text.matchAll(re)].at(-1);
-  console.log(found, last.index, last.groups.month, text.replace(re, '$2/$1').length,
-    new RE2('dolor$').test(text), new RE2('DOLOR, $', 'i').test(text));`;
+  // One string, because numbers and booleans are coloured in a terminal.
+  console.log([found, last.index, last.groups.month, text.replace(re, '$2/$1').length,
+    new RE2('dolor$').test(text), new RE2('DOLOR, $', 'i').test(text)].join(' '));`;
 const WORK_RESULT = '8000 11982 05 12000 false true';
 
 test('works with generated code, without it, and where node forbids it', () => {

@@ -337,7 +337,7 @@ test('properties are defined, not assigned', () => {
     const RE2 = require('./re2.js');
     Object.freeze(RE2.prototype);
     Object.freeze(RE2.Set.prototype);
-    console.log(new RE2('a').test('a'), new RE2.Set(['a']).test('a'));`;
+    console.log([new RE2('a').test('a'), new RE2.Set(['a']).test('a')].join(' '));`;
   assert.equal(inNewProcess(code), 'true true');
   assert.equal(
     Object.keys(new RE2('a')).join(),
