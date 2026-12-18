@@ -109,8 +109,16 @@ test('exec() and test() loops over a Buffer are linear', () => {
     };
     const short = Buffer.from('a '.repeat(20_000));
     const long = new Uint8Array(Buffer.from('a '.repeat(320_000)));
-    const least = (bytes, n) =>
-      Math.min(...[1, 2, 3].map(() => milliseconds(() => assert.equal(count(bytes), n))));
+    // Windows CPU time can round the short run down to zero.
+    const least = (bytes, n) => {
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now();
+        assert.equal(count(bytes), n);
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
+    };
     const small = least(short, 20_000);
     const large = least(long, 320_000);
     assert.ok(large < Math.max(small, 2) * 80, `${name}: ${small} ms, then ${large} ms`);
