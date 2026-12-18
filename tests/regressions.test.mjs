@@ -665,3 +665,23 @@ test('a lazy separator leaves the following spaces in the field', () => {
   assert.deepEqual(new RE2('\\s*,\\s*?').split('a,  b'), ['a', '  b']);
   assert.deepEqual(new RE2('\\s*,\\s*?').split('a , b  , c', 2), ['a', ' b']);
 });
+
+test('lazy leading whitespace removes only the first space', () => {
+  assert.equal(new RE2('^\\s+?|\\s+$', 'g').replace('   a   ', ''), '  a');
+});
+
+test('an end-anchored repeated capture returns the last whole match or undefined', () => {
+  const re = new RE2('(a)*$', 'g');
+  assert.deepEqual([...re.exec('x')], ['', undefined]);
+  assert.deepEqual([...re.exec('xaa')], ['aa', 'a']);
+  assert.deepEqual([...new RE2('([^a])+$', 'g').exec('x😀')], ['x😀', '😀']);
+});
+
+test('matchAll ignores literal hits inside the leading word', () => {
+  const text = 'foox foo '.repeat(40) + '\nfoo bar ';
+  const hits = [...text.matchAll(new RE2('^(\\S+) (foo|bar) ', 'gm'))];
+  assert.deepEqual(hits.map((m) => [m.index, ...m]), [
+    [0, 'foox foo ', 'foox', 'foo'],
+    [text.indexOf('\n') + 1, 'foo bar ', 'foo', 'bar'],
+  ]);
+});
