@@ -350,7 +350,7 @@ const observation = (x) =>
     : [
         x.threw ? `threw ${x.threw}` : x.value,
         x.lastIndex === undefined ? '' : `lastIndex=${x.lastIndex}`,
-        x.calls ? `calls: ${x.calls}` : '',
+        x.calls ? `calls: ${x.calls.replaceAll('\n', ' then ')}` : '',
       ]
         .filter(Boolean)
         .join('  ');

@@ -7,9 +7,8 @@ import test from 'node:test';
 import RE2 from '../re2.js';
 
 const require = createRequire(import.meta.url);
-const { Bits } = require('../lib/bits.js');
-const { Machine } = require('../lib/matcher.js');
-const { Pattern } = require('../lib/pattern.js');
+const { Pattern } = require('../lib/fast.js');
+const { Machine } = require('../lib/engine.js');
 
 let seed = 7;
 const random = (n) => {
@@ -70,27 +69,24 @@ function randomPattern(depth) {
   return `(?:${words.join('|')})`;
 }
 
-test('bit masks and the DFA give the same answers', () => {
-  const seen = { exact: 0, checked: 0, cut: 0, matches: 0 };
+test('fast paths and the DFA give the same answers', () => {
+  const seen = { native: 0, dfa: 0, matches: 0 };
   for (let i = 0; i < 20_000; i++) {
     const source = pick(['', '', '', '^']) + randomPattern(2 + random(2)) + pick(['', '', '', '$']);
     const pattern = new Pattern(source, { ignoreCase: random(3) === 0 });
     if (pattern.needsBytes) continue;
-    const bits = Bits.of(pattern.re);
-    if (bits === null) continue;
-    seen[bits.exact ? 'exact' : 'checked']++;
-    if (bits.cuts !== 0) seen.cut++;
+    const matcher = pattern.text;
+    matcher.init();
+    seen[matcher.nativeInfo() !== null || matcher.literal !== null ? 'native' : 'dfa']++;
     const machine = new Machine(pattern.re, pattern.groupCount);
     for (let j = 0; j < 6; j++) {
       const text = many(random(j < 3 ? 8 : 40), () => pick(CHARACTERS));
-      const expected = machine.ended
-        ? machine.backDFA().bwd(text, text.length, 0, false) >= 0
+      const expected = machine.anchoredEndOnly
+        ? machine.backDFA().searchBackward(text, text.length, 0, false) >= 0
         : machine.test(text, 0, false);
       if (expected) seen.matches++;
       const what = `${JSON.stringify(source)} on ${JSON.stringify(text)}`;
-      if (bits.exact) assert.equal(bits.test(text, 0), expected, what);
-      else if (expected) assert.equal(bits.test(text, 0), true, what);
-      assert.equal(pattern.text.test(text, 0), expected, what);
+      assert.equal(matcher.test(text, 0), expected, what);
     }
   }
   for (const [what, count] of Object.entries(seen)) assert.ok(count > 500, `${what}: ${count}`);
@@ -118,4 +114,10 @@ test('answers stay the same while a pattern is used more and more', () => {
       if (re.test(text) !== answers[which]) assert.fail(`${source} on ${text}, call ${i}`);
     }
   });
+});
+
+test('a Pattern that parses its own source knows its groups', () => {
+  const pattern = new Pattern('(a)(?P<name>b)c', { ignoreCase: false });
+  assert.equal(pattern.groupCount, 2);
+  assert.deepEqual(pattern.groupNames, [['name', 2]]);
 });
