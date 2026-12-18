@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import RE2 from '../re2.js';
+
+// In each case the old scan restarted an unbounded search at every candidate.
+for (const [pattern, method, makeText] of [
+  ['a.*[bc]', 'test', () => 'a\n'.repeat(128_000) + 'b'],
+  ['[ab]*b[ab]{2}', 'exec', () => 'aaac'.repeat(32_000) + 'b'],
+  ['[ab]x[^!]*!', 'test', () => 'ax'.repeat(256_000)],
+]) {
+  test(`${method} scans past failed candidates only once: ${pattern}`, () => {
+    const re = new RE2(pattern);
+    const text = makeText();
+    const start = process.cpuUsage();
+    assert.equal(re[method](text), method === 'exec' ? null : false);
+    const { user, system } = process.cpuUsage(start);
+    assert.ok(user + system < 250_000, `took ${(user + system) / 1000} ms of CPU time`);
+  });
+}
+
+test('line scans resume at the start of the next line with a possible suffix', () => {
+  const re = new RE2('a.*[bc]');
+  assert.equal(re.test('a\na\nb a\na\nac'), true);
+  assert.equal(re.test('a\na\nb a\na\n'), false);
+  assert.equal(re.test('a\na\n'), false);
+  assert.equal(re.test('ab'), true);
+  assert.equal(new RE2('ab?.*[bc]').test('ab'), true);
+  assert.equal(new RE2('ab*.*[bc]').test('ab'), true);
+});
+
+test('a dot-plus gap consumes a complete code point and never a newline', () => {
+  const re = new RE2('a.+😀');
+  assert.equal(re.test('a😀'), false);
+  assert.equal(re.test('a\n😀'), false);
+  assert.equal(re.test('a\na😀😀'), true);
+});
+
+test('bounded scans still find the last valid pivot and keep earlier replacements', () => {
+  assert.equal(new RE2('[ab]*b[ab]{2}').exec('aaacababbba')[0], 'ababbba');
+  assert.equal(new RE2('[ab]x[^!]*!', 'g').replace('ax!ax', '-'), '-ax');
+  assert.equal(new RE2('([ab])x[^!]*!', 'g').replace('ax!ax', '$1'), 'aax');
+});
+
+test('backward scans allow shorter runs to satisfy a boundary or an earlier token', () => {
+  assert.equal(new RE2('\\ba?!', 'g').replace('ba!', '-'), 'ba-');
+  assert.equal(new RE2('\\ba*!', 'g').replace('ba!', '-'), 'ba-');
+  assert.equal(new RE2('\\b[ab.!]+x', 'g').replace('gab.ax', '-'), 'gab-');
+  assert.equal(new RE2('a[bc]{0,1}a{0,2}x').test('aax'), true);
+  assert.equal(new RE2('a[bc]*a*$').test('aa'), true);
+});
+
+test('global bounded runs consume only the match, including whole code points', () => {
+  for (const pattern of ['[a-z]{4}', '[a-z]{4,}?', '[a-z]{4,6}', '[a-z]{4,6}?']) {
+    const re = new RE2(pattern, 'g');
+    const text = 'a'.repeat(96_000);
+    const start = process.cpuUsage();
+    const hits = re.match(text);
+    const { user, system } = process.cpuUsage(start);
+    assert.equal(hits.length, pattern === '[a-z]{4,6}' ? 16_000 : 24_000);
+    assert.equal(hits.join(''), text);
+    assert.ok(user + system < 300_000, `${pattern} took ${(user + system) / 1000} ms`);
+  }
+  assert.deepEqual(new RE2('[^x]{4}', 'g').match('a😀bb😀aa'), ['a😀bb']);
+  assert.deepEqual(new RE2('[a-z]{4}\\b', 'g').match('abcdefghijk'), ['hijk']);
+  assert.deepEqual(new RE2('[a-z]{4,6}?\\b', 'g').match('abcdefghijk'), ['fghijk']);
+  assert.deepEqual(new RE2('\\b[a-z]{4}\\b', 'g').match('abcdef xyz abcd'), ['abcd']);
+  assert.deepEqual(new RE2('\\b[a-z]{4}', 'g').match('0abcdef abcde'), ['abcd']);
+});
+
+test('quoted words and multiline prefixes skip rejected spans', () => {
+  const words = new RE2('"\\w+ \\w{2,}"');
+  const quotes = '"aaaaa'.repeat(140_000);
+  const lines = new RE2('^[a\\n]*x[^!]*!', 'gm');
+  const rejected = 'bx'.repeat(220_000);
+  const start = process.cpuUsage();
+  assert.equal(words.test(quotes), false);
+  assert.equal(words.test(quotes + '"a bb"'), true);
+  assert.equal(lines.match(rejected), null);
+  assert.deepEqual(lines.match(rejected + '\naaax!'), ['aaax!']);
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 300_000, `took ${(user + system) / 1000} ms`);
+});
+
+test('pivot windows preserve boundaries, indices and the start of a rejected prefix', () => {
+  const re = new RE2('[^;]XYZ', 'dg');
+  const text = '🦄XYZ' + 'xXYZ'.repeat(28_000);
+  const first = re.exec(text);
+  assert.equal(first[0], '🦄XYZ');
+  assert.deepEqual(first.indices[0], [0, 5]);
+  let count = 0;
+  const start = process.cpuUsage();
+  while (re.exec(text)) count++;
+  const { user, system } = process.cpuUsage(start);
+  assert.equal(count, 28_000);
+  assert.ok(user + system < 300_000, `took ${(user + system) / 1000} ms`);
+  const delimited = new RE2('[^!]*\\bXYZ[^!]*!', 'g');
+  assert.deepEqual(delimited.match('aXYZ XYZ!'.repeat(40)), Array(40).fill('aXYZ XYZ!'));
+  assert.deepEqual(new RE2('[^X]*XYZ[^!]*!', 'g').match('XYZ!'.repeat(80)), Array(80).fill('XYZ!'));
+});
+
+test('Set scans raw bytes, including sliced views and repeated transitions', () => {
+  const input = Buffer.alloc(1 << 20);
+  input.write('éabc');
+  input.latin1Slice = () => assert.fail('should not materialize a copy of the input');
+  const set = new RE2.Set(['é', 'abc', '^abc']);
+  assert.equal(set.test(input), true);
+  assert.deepEqual(set.match(input), [0, 1]);
+  assert.deepEqual(set.match(new Uint8Array(input.buffer, input.byteOffset + 2, 3)), [1, 2]);
+  const duplicates = new RE2.Set([...Array(1000).fill('a'), 'z']);
+  const expected = Array.from({ length: 1000 }, (_, i) => i);
+  const text = 'a'.repeat(500_000);
+  assert.deepEqual(duplicates.match(text), expected);
+  assert.deepEqual(duplicates.match('z'), [1000]);
+  assert.deepEqual(duplicates.match(text + 'z'), [...expected, 1000]);
+});
+
+test('large replacements do not reserve input length times replacement length', () => {
+  const re = new RE2('[a-z]+', 'g');
+  const input = Buffer.alloc(256 * 1024, 48);
+  const replacement = 'x'.repeat(128);
+  const before = process.memoryUsage().arrayBuffers;
+  assert.deepEqual(re.replace(input, replacement), input);
+  assert.ok(process.memoryUsage().arrayBuffers - before < 16 << 20);
+  assert.equal(re.replace(Buffer.from('abc'), '🎉').toString(), '🎉');
+  const longer = Buffer.alloc(300_000, 97);
+  assert.equal(re.replace(longer, '🎉').toString(), '🎉');
+});
+
+test('long flat patterns fall back without generating a huge scanner', () => {
+  const literal = 'a'.repeat(150_000);
+  const re = new RE2(literal + '$');
+  assert.equal(re.test(literal), true);
+  assert.equal(re.test(literal + 'b'), false);
+});

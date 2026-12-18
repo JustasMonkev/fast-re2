@@ -282,7 +282,9 @@ function scanSimplePattern(pattern, flags) {
     if (c === 92) {
       if (i + 1 >= n) return null;
       const escaped = pattern.charCodeAt(i + 1);
-      if (escaped === 98 || escaped === 66) {
+      // A non-Unicode RegExp can report a non-boundary inside a surrogate pair.
+      if (escaped === 66) return null;
+      if (escaped === 98) {
         shape.hasWordBoundary = true;
         i += 2;
         lastAtom = AFTER_NOTHING;
@@ -477,7 +479,8 @@ function scanClass(pattern, open, shape) {
         if (isAlnum(last) || last === 47 || last >= 127) return -1;
       }
       if (last < previous) return -1;
-      if (isAsciiLetter(previous) || isAsciiLetter(last)) shape.hasLetter = true;
+      if ((previous <= 90 && last >= 65) || (previous <= 122 && last >= 97))
+        shape.hasLetter = true;
       shape.hasRange = true;
       i++;
       previous = -2;
@@ -699,9 +702,27 @@ function quotedUntilShortcut(pattern) {
 
 function bracketDigitsShortcut(pattern, source) {
   const n = pattern.length;
-  if (pattern.charCodeAt(n - 3) === 43) return { kind: 'regexp', source, flags: '' };
+  const required = pattern.charCodeAt(n - 3) === 43;
   const head = '[' + pattern.slice(2, n - 5),
     headLength = head.length;
+  if (required) {
+    return {
+      kind: 'regexp',
+      source,
+      flags: '',
+      test: (text) => {
+        let from = 0;
+        while ((from = text.indexOf(head, from)) >= 0) {
+          from += headLength;
+          let end = from;
+          while (end < text.length && isDigit(text.charCodeAt(end))) end++;
+          if (end > from && text.charCodeAt(end) === 93) return true;
+          from = end;
+        }
+        return false;
+      },
+    };
+  }
 
   let keyAt = 0,
     keyScore = 99;
@@ -757,18 +778,13 @@ function quotedWordsShortcut(pattern) {
         const close = text.indexOf('"', open + 1);
         if (close < 0) return false;
         if (close - open >= minLength + 3) {
-          const space = text.indexOf(' ', open + 1);
-          if (space > open + 1 && space < close && close - space - 1 >= minLength) {
-            const secondSpace = text.indexOf(' ', space + 1);
-            if (secondSpace < 0 || secondSpace > close) {
-              let j = open + 1;
-              while (j < space && isWordChar(text.charCodeAt(j))) j++;
-              if (j === space) {
-                j = space + 1;
-                while (j < close && isWordChar(text.charCodeAt(j))) j++;
-                if (j === close) return true;
-              }
-            }
+          // Inspect only this pair of quotes, even when there is no space until EOF.
+          let j = open + 1;
+          while (j < close && isWordChar(text.charCodeAt(j))) j++;
+          if (j > open + 1 && text.charCodeAt(j) === 32 && close - j - 1 >= minLength) {
+            j++;
+            while (j < close && isWordChar(text.charCodeAt(j))) j++;
+            if (j === close) return true;
           }
         }
         open = close;
@@ -1074,7 +1090,7 @@ class RE2Object {
         const shortcut = simple.shortcut;
         if (shortcut) {
           const kind = shortcut.kind;
-          if (kind === 'tester') return (this.#testFn = shortcut.test)(text);
+          if (shortcut.test) return (this.#testFn = shortcut.test)(text);
           if (kind === 'prefixDigits')
             return (this.#testFn = (s) => shortcut.matchEnd(s) > 0)(text);
 
@@ -1197,6 +1213,21 @@ class RE2Object {
         if (!this.#ast) this.#parsedAst();
       }
 
+      // A required final ASCII literal can rule out a cold miss without
+      // constructing a matcher for the entire pattern.
+      if (this.#ast && !this.#shared && text.length > 128) {
+        const { OP_CONCAT, OP_LITERAL, FOLD_CASE } = parseLib();
+        if (this.#ast.op === OP_CONCAT) {
+          const tail = this.#ast.subs.at(-1);
+          if (
+            tail.op === OP_LITERAL &&
+            tail.codePoint < 128 &&
+            !(tail.flags & FOLD_CASE) &&
+            !text.includes(String.fromCharCode(tail.codePoint))
+          )
+            return null;
+        }
+      }
       if (
         !this.#shared?.matcher &&
         !this.#updatesLastIndex &&
@@ -1295,6 +1326,7 @@ class RE2Object {
       this.#shared !== null &&
       this.#shared.bufferReplace !== null &&
       Buffer.isBuffer(text) &&
+      text.length <= this.#shared.bufferReplace.maxLength &&
       this.#lastIndex <= text.length &&
       this.#shared.bufferReplace.replacement === replacement
     ) {

@@ -24,6 +24,7 @@ test('literal shortcuts give the same answers as the engine', () => {
     ['^/x/\\d+', ''],
     ['^/x/\\d+', 'i'],
     ['\\[id=\\d*\\]', ''],
+    ['\\[id=\\d+\\]', ''],
     ['\\[ident=\\d*\\]', ''],
     ['sk', 'i'],
     ['a.b', 'i'],
@@ -57,4 +58,22 @@ test('a negated class up to a character is not confused with an anchor or an alt
     const re = new RE2(pattern);
     for (let i = 0; i < 3; ++i) assert.equal(re.test(text), expected, `${pattern} on ${text}`);
   }
+});
+
+test('disjoint classes match on either side of an odd index, but not past the end', () => {
+  const re = new RE2('[a-z]+\\d+', 'i');
+  for (const prefix of ['.'.repeat(300), '.'.repeat(301)]) {
+    for (const tail of ['K3', 'ſ0', 'K9', 'a', '2', '33', 'xx', '7a']) {
+      assert.equal(re.test(prefix + tail), /[a-z]+\d+/iu.test(tail), tail);
+    }
+  }
+});
+
+test('a missing final literal can reject a cold call without changing later matches', () => {
+  const input = 'a '.repeat(51);
+  const re = new RE2('(\\w+\\s?){50,900}!');
+  assert.equal(re.exec(input.repeat(2)), null);
+  assert.equal(re.exec(input + '!')[0], input + '!');
+  assert.equal(new RE2('(?:ab|cd){35}x', 'i').exec('ab'.repeat(70) + 'X')[0], 'ab'.repeat(35) + 'X');
+  assert.equal(new RE2('(?:ab|cd){35}x|y').exec('ab'.repeat(70) + 'y')[0], 'y');
 });

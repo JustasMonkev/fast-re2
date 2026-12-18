@@ -621,3 +621,47 @@ test('blanks before an anchored choice are not skipped when the choice begins wi
   assert.equal(new RE2('^\\s*(?: x|yz)').test('   x'), true);
   assert.equal(new RE2('^\\s*(?: x|yz)').test('   y'), false);
 });
+
+test('byte scanners never read Latin-1 strings as arrays of numeric bytes', () => {
+  const re = new RE2('b$');
+  for (const length of [128, 4]) {
+    const prefix = Buffer.alloc(length, 97);
+    const input = Buffer.concat([prefix, Buffer.from('b')]);
+    for (let i = 0; i < 12; i++) {
+      assert.deepEqual(re.replace(input, '!'), Buffer.concat([prefix, Buffer.from('!')]));
+      assert.deepEqual(re.split(input), [prefix, Buffer.alloc(0)]);
+    }
+  }
+});
+
+test('case folding accounts for letters inside a range with punctuation endpoints', () => {
+  const upper = new RE2('[0-`]', 'i');
+  const lower = new RE2('[`-~]', 'i');
+  assert.equal(upper.test('k'), true);
+  assert.equal(upper.test('K'), true);
+  assert.equal(lower.exec('A')[0], 'A');
+  assert.equal(new RE2('[^0-`]', 'i').test('k'), false);
+});
+
+test('a non-word boundary cannot match inside a surrogate pair', () => {
+  const re = new RE2('\\B');
+  for (let i = 0; i < 12; i++) {
+    assert.equal(re.exec('a😀 ').index, 3);
+    assert.equal(re.exec('a😀b').index, 3);
+  }
+});
+
+test('counted nullable repeats keep their preferred endpoint and captures', () => {
+  const re = new RE2('a(-*|a){2,}');
+  assert.equal(re.test('a-a'), true);
+  assert.deepEqual([...re.exec('a-a')], ['a-', '']);
+  assert.equal(re.replace('a-a', '!'), '!a');
+  assert.deepEqual(re.split('a-a'), ['', '', '', '', '']);
+  assert.equal(new RE2('a(?:-*|a){2,}').exec('a-a')[0], 'a-');
+  assert.equal(re.exec(Buffer.from('a-a'))[0].toString(), 'a-');
+});
+
+test('a lazy separator leaves the following spaces in the field', () => {
+  assert.deepEqual(new RE2('\\s*,\\s*?').split('a,  b'), ['a', '  b']);
+  assert.deepEqual(new RE2('\\s*,\\s*?').split('a , b  , c', 2), ['a', ' b']);
+});

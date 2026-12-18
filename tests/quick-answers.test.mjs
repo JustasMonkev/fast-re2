@@ -1,5 +1,4 @@
-// A new pattern answers test() with bit masks (lib/bits.js), and only later with a DFA or generated code. All of them
-// have to agree.
+// Cold shortcuts and warmed native or generated scanners must agree with the DFA.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';

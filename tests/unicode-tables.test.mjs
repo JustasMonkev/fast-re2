@@ -1,13 +1,13 @@
-// lib/parse.js reads Unicode sets and case folding from V8 and corrects them with lib/tables.js, which
-// make-tables.js wrote on Unicode 17. These are cases where V8 (Unicode 17) and re2 (Unicode 15 for its
-// groups and folding) differ.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import RE2 from '../re2.js';
 
-test('V8 has the Unicode version that lib/tables.js was made for', () => {
-  assert.equal(process.versions.unicode, '17.0');
+test('Unicode names and ranges are independent of the host V8 version', () => {
+  // Garay letters were added after RE2's Unicode 15 tables.
+  assert.throws(() => new RE2('(?P<\u{10D50}>x)'), SyntaxError);
+  assert.equal(new RE2('(?P<ą>x)').exec('x').groups.ą, 'x');
+  assert.throws(() => new RE2('\\p{Not_A_Property}'), SyntaxError);
 });
 
 test("RE2's groups are Unicode 15", () => {
