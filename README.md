@@ -37,89 +37,57 @@ methods, `Buffer` support, `RE2.Set`, `RE2.unicodeWarningLevel`, `RE2.getUtf8Len
 
 ## Speed
 
-In a process that has warmed up, fast-re2 is typically 5 to 10 times as fast as `re2` on short strings: log lines,
-URLs, lines of a snapshot. In a process that has just started it is slower, and there are kinds of work in which it
-gains little or nothing.
+On an Apple M4 Pro running Node.js 26.15.1, the geometric mean speedup over `re2` 1.27.0
+was **13.4x** across 212 benchmark cases. The median was **12.0x**. These numbers describe
+this workload, not a minimum speedup for every pattern.
 
-A benchmark of 212 rows was run on an Apple M4 Pro with Node.js v26.5.0 and re2 1.27.0. The median
-row is **5.9 times** as fast, and so is the geometric mean. It is 5.8 without the best and the worst tenth of the
-rows. 129 rows are at least 5 times as fast, 16 are slower.
+| Selected workloads                        | Cases | Geometric mean vs. re2 |
+| ----------------------------------------- | ----: | ---------------------: |
+| test, short lines                         |    12 |                  10.8x |
+| exec, short lines                         |    10 |                  15.9x |
+| replace, split                            |    11 |                  11.7x |
+| URL exclusion (auditSite)                 |    10 |                  11.5x |
+| browser_find (compile once, test N lines) |    18 |                  12.5x |
+| long text                                 |    25 |                  18.0x |
+| state-heavy searches                      |     8 |                   9.9x |
+| Buffers                                   |    13 |                   5.0x |
+| RE2.Set                                   |    15 |                   7.4x |
+| compile + first match                     |     9 |                  18.3x |
+| cold process                              |     6 |                   1.9x |
+| package load                              |     2 |                   2.1x |
 
-| Group                      | Rows | Geometric mean | Median | Lowest | Highest |
-| -------------------------- | ---: | -------------: | -----: | -----: | ------: |
-| test, short lines          |   12 |           7.5x |   7.7x |   3.0x |   19.3x |
-| exec, short lines          |   10 |          10.7x |  12.0x |   3.3x |   17.2x |
-| match, matchAll, search    |    9 |          10.5x |  10.8x |   5.4x |     27x |
-| replace, split             |   11 |           6.9x |   6.5x |   4.0x |   15.5x |
-| URL exclusion lists        |   10 |           9.5x |   9.5x |   6.9x |   11.9x |
-| compile once, test N lines |   18 |           7.3x |   7.0x |   5.4x |   10.6x |
-| patterns without a literal |   12 |           7.5x |   8.8x |   2.9x |   17.4x |
-| non-ASCII text             |    8 |           9.3x |  10.5x |   3.5x |   17.5x |
-| long text                  |   25 |          11.7x |   8.4x |   2.0x |    302x |
-| lines of a long text (gm)  |   10 |           4.7x |   7.6x |   0.9x |   10.9x |
-| state-heavy searches       |    8 |           1.1x |   0.9x |   0.3x |    8.8x |
-| same string again          |    7 |           4.0x |   3.1x |   1.8x |   18.6x |
-| Buffers                    |   13 |           2.3x |   2.0x |   1.0x |    6.1x |
-| RE2.Set                    |   15 |           3.5x |   4.5x |   1.1x |    6.7x |
-| 500 patterns in turn       |    1 |           4.7x |   4.7x |   4.7x |    4.7x |
-| compile only               |    9 |          10.5x |   6.3x |   4.6x |    307x |
-| compile + first match      |    9 |           5.8x |   4.0x |   1.9x |    179x |
-| compile + 10 texts         |    1 |           2.7x |   2.7x |   2.7x |    2.7x |
-| ReDoS patterns             |   16 |           8.5x |   2.5x |   0.7x |   2277x |
-| cold process               |    6 |           0.5x |   0.4x |   0.3x |    1.6x |
-| package load               |    2 |           0.3x |   0.3x |   0.3x |    0.3x |
-
-Both engines got the same texts, and their answers were compared as well.
-
-Where it is not faster:
-
-- **The start of a process.** Loading the package takes about 6 ms instead of 2 ms, once, and the first calls
-  are slow because V8 has not compiled the JavaScript yet. The first pattern tested on 50 lines takes 1 to 2 ms
-  instead of 0.1 ms. How long it takes until `re2` is overtaken, loading not counted, depends on the work: with 50
-  lines for each new pattern 200 to more than 300 patterns, with 500 lines 20 to 200. A script that runs for a few
-  milliseconds is better off with `re2`.
-- **Many patterns, each used rarely.** With 500 patterns that take turns, the first call of each takes about 7 times as
-  long as in `re2`, the next nine about as long, and calls 11 to 100 about 2.6 times as long. After that fast-re2 is
-  ahead.
-- **`Buffer`s.** A `test()` on a short one runs at 0.6 to 1.3 times the speed of `re2`, all in all it is 2 times.
-- **Searches that have to look at every character of a long text**, or that go through many states of the automaton, such
-  as `(\w+ ){3}failed` or `[0-9a-f]{32}|[0-9a-f]{40}`: 0.3 to 1.3 times the speed of `re2`, which has a tight loop in
-  C++ for them.
-- **Building a `RE2.Set`** takes about as long.
-- **Patterns close to the size limit**, which compile to ten thousand instructions or more, such as `\p{Latin}{815,}`.
-  The first search with one can take a quarter of a second, where `re2` needs 15 to 50 ms. Searches can take 5 to 20
-  times as long as in `re2` when the text does match for long stretches, and `replace()` with groups 3 times. The time
-  still grows only with the length of the text.
+These results use the [benchmark harness](https://github.com/JustasMonkev/fast-re2/tree/cbe3725d2c0f6606c5344c7d78cb227ad5f74355/bench)
+in `--quick` mode: one process per engine per group, with a 40 ms target per timed case.
+The harness compares answers before timing warmed-up calls. Cold-process and package-load
+cases use fresh Node.js processes.
+Large counted repetitions and patterns that visit many automaton states can still be expensive.
+Measure your own patterns and inputs when choosing an engine.
 
 ## How the time stays linear
 
-No pattern is ever given to `RegExp`. A pattern is parsed by a port of RE2's parser and then run by automata:
+The engine chooses a search strategy based on the pattern:
 
-1. A lazy DFA reads the text once and finds out whether and where there is a match. Its states are built when they
-   are needed and kept in a cache of limited size.
-2. Groups are found by a second DFA that runs back from the end of the match, or by an NFA simulation when that
-   would need too much memory.
-3. Patterns that are used often get their own JavaScript function. Such a function counts its steps. When it has
-   wasted more than a fixed multiple of the length of the text, or in a later search of the same text of the distance
-   it got, it stops and the DFA answers instead.
+1. Simple patterns can use literal searches or a native `RegExp`. For more complex patterns, the parser
+   builds a syntax tree and checks whether the native engine can search without unbounded backtracking.
+2. Specialized scanners handle runs of characters, delimiters, line boundaries and anchors. For example,
+   `a.*[bc]` can skip lines with no possible suffix rather than searching to the end from every `a`.
+3. The general fallback is a lazy DFA with a bounded state cache. A reverse search or an NFA simulation
+   recovers capture groups when needed. `RE2.Set` can search many patterns with one DFA.
 
-Before that, `test()` on texts of up to 4096 characters takes a shortcut for new patterns: a bit mask of up to 32
-active positions, updated once per character. It needs next to no preparation. When a pattern does not fit, the
-mask answers for a simpler one that matches more, and the automata check what it lets through.
+The engine loads the same packed Unicode ranges on every Node.js version. It decodes individual tables
+as needed, rather than reconstructing them by testing the host's Unicode properties.
 
-The time of every search is therefore bound by the length of the text times the size of the pattern. As in `re2`,
-the size is limited: larger patterns are refused with the same `SyntaxError`.
-
-This is a promise about one search. `replace()`, `split()`, `match()` with the flag `g`, `matchAll()` and `exec()`
-loops search once for every match, and each of these searches may have to read to the end of the text. With a
-pattern like `a.*[0-9]|a` on `'a'.repeat(n)` the time grows with n², here and in `re2`. If both the pattern and a
+The linear-time guarantee applies to one search with a fixed pattern. `replace()`, `split()`, global
+`match()`, `matchAll()` and `exec()` loops search once for every match. Each search may have to read
+to the end of the text. With a pattern like `a.*[0-9]|a` on `'a'.repeat(n)` the time grows with n², here and in `re2`. If both the pattern and a
 long text come from users, use `test()`, `search()` or a single `exec()`, or limit the length of the text.
 
 ### Generated code
 
-The functions of step 3 are made with `new Function`, from the parsed pattern. What comes from the pattern gets into
-them only as a number or as a string literal written by `JSON.stringify`. To do without them, set the environment variable `FAST_RE2_CODEGEN=0`. They are also left out when Node
-runs with `--disallow-code-generation-from-strings`. The answers are the same, but searches are slower.
+Some specialized scanners use `new Function` to generate JavaScript from the parsed pattern.
+Pattern data enters the generated code only as numbers or strings escaped with `JSON.stringify`.
+To disable generated scanners, set `FAST_RE2_CODEGEN=0` or run Node with
+`--disallow-code-generation-from-strings`. This does not disable native `RegExp` searches.
 
 ## Differences from re2
 

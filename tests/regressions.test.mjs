@@ -109,8 +109,16 @@ test('exec() and test() loops over a Buffer are linear', () => {
     };
     const short = Buffer.from('a '.repeat(20_000));
     const long = new Uint8Array(Buffer.from('a '.repeat(320_000)));
-    const least = (bytes, n) =>
-      Math.min(...[1, 2, 3].map(() => milliseconds(() => assert.equal(count(bytes), n))));
+    // Windows CPU time can round the short run down to zero.
+    const least = (bytes, n) => {
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now();
+        assert.equal(count(bytes), n);
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
+    };
     const small = least(short, 20_000);
     const large = least(long, 320_000);
     assert.ok(large < Math.max(small, 2) * 80, `${name}: ${small} ms, then ${large} ms`);
@@ -465,4 +473,223 @@ test('neighbouring repetitions of the same class are merged before the size is m
   }
   assert.deepEqual(new RE2.Set(['\\w+\\w{0,900}'], 'u', { maxMem: 10000 }).match('aaa'), [0]);
   assert.throws(() => new RE2('\\pL{900}\\PL'), SyntaxError);
+});
+
+test('source escapes a slash in a class and internalSource keeps the m flag', () => {
+  assert.equal(new RE2('[/]').source, '[\\/]');
+  assert.equal(new RE2('[!-/]x').source, '[!-\\/]x');
+  assert.equal(new RE2('a', 'm').internalSource, '(?m)a');
+  assert.equal(new RE2(new RE2('a', 'm'), 'i').internalSource, '(?m)a');
+  assert.equal(new RE2(Buffer.from([0xed, 0xa0, 0x80])).source, '\ufffd'.repeat(3));
+  assert.deepEqual(new RE2.Set([Buffer.from([0xed, 0xa0, 0x80])]).sources, ['\ufffd'.repeat(3)]);
+});
+
+test('bad escapes and classes throw', () => {
+  assert.throws(() => new RE2('\\é'), /invalid escape sequence: \\é/);
+  assert.throws(() => new RE2('\\u'), /invalid escape sequence: \\u$/);
+  new RE2('[^]a]');
+  assert.throws(() => new RE2('[^]'), /missing \]/);
+  assert.equal(new RE2('[^]]').test('3'), true);
+});
+
+test('replace converts the replacer even when nothing matches', () => {
+  const bad = { toString: () => { throw new RangeError('no'); } };
+  assert.throws(() => new RE2(']').replace('', bad), RangeError);
+  assert.throws(() => new RE2('a', 'g').replace('b', Symbol()), TypeError);
+});
+
+test('a non-global exec from lastIndex reports indices like its index', () => {
+  const re = new RE2('(a)(b)', 'd');
+  re.lastIndex = 1;
+  assert.deepEqual([...re.exec('xab').indices], [[0, 2], [0, 1], [1, 2]]);
+  const empty = new RE2('', 'd');
+  empty.lastIndex = 2;
+  assert.deepEqual([...empty.exec('cc').indices], [[0, 0]]);
+});
+
+test('matching from lastIndex inside a run that a guard skips', () => {
+  for (const flags of ['', 'g', 'y']) {
+    const re = new RE2('^s|\\s+$', flags);
+    re.lastIndex = 1;
+    assert.equal(re.exec('\t\n')[0], '\n');
+  }
+  const re = new RE2('^s|\\s+$', 'g');
+  re.lastIndex = 1;
+  assert.deepEqual([...'\t\n'.matchAll(re)].map((m) => m.index), [1]);
+});
+
+test('native regular expressions keep the meaning of the pattern', () => {
+  assert.equal(new RE2('\\b\\W').exec('1-')[0], '-');
+  assert.equal(new RE2('\\b.0').exec('a 0')[0], ' 0');
+  const nul = new RE2('[\\x00\\w]');
+  nul.test('');
+  assert.equal(nul.exec('\x01'), null);
+  assert.deepEqual([...''.match(new RE2('(?s:a+)*'))], ['']);
+  const zero = new RE2('(a)(b){0}(c)');
+  zero.split('');
+  assert.deepEqual([...zero.exec('ac')], ['ac', 'a', undefined, 'c']);
+});
+
+test('functions have the names and lengths of re2', () => {
+  assert.equal(RE2.length, 0);
+  assert.deepEqual(['test', 'match', 'toString'].map((k) => RE2.Set.prototype[k].name), ['test', 'match', 'toString']);
+  const d = Object.getOwnPropertyDescriptor(RE2.prototype, Symbol.matchAll);
+  assert.deepEqual([d.value.name, d.value.length, d.enumerable], ['', 1, true]);
+});
+
+test('a case-insensitive word is found in a long text', () => {
+  const re = new RE2('Zebra', 'i');
+  const text = 'x'.repeat(1000);
+  assert.equal(re.test(`${text}zEBRA`), true);
+  assert.equal(re.test(text), false);
+  assert.equal(re.test(`${text}ZEBRA`), true);
+});
+
+test('a sticky match does not stop a later split from searching', () => {
+  const re = new RE2('()*', 'y');
+  assert.deepEqual([...re.match('-')], ['', '']);
+  assert.deepEqual(re.split('-'), ['-']);
+  assert.deepEqual('-'.split(new RE2('()*', 'y')), ['-']);
+});
+
+test('a replacer that returns bytes which are not UTF-8 is called once per match', () => {
+  let calls = 0;
+  const bytes = ['80', 'e2', '82ac'];
+  const out = new RE2('\\d', 'g').replace('1a23', () => Buffer.from(bytes[calls++], 'hex'));
+  assert.deepEqual([out, calls], ['\ufffda\u20ac', 3]);
+  calls = 0;
+  assert.deepEqual([new RE2('(e\\d)').replace('e2', () => (++calls, Buffer.from('80', 'hex'))), calls], ['\ufffd', 1]);
+});
+
+test('a lazy loop does not stop inside a surrogate pair', () => {
+  assert.deepEqual(new RE2('.+?').split('😀'), ['', '']);
+  const re = new RE2('[^a]+?', 'g');
+  assert.deepEqual([...re.match('😀')], ['😀']);
+  assert.equal(re.exec('a😀')[0], '😀');
+});
+
+test('a class that holds U+10FFFF matches it (V8 drops it from [^...-\\u{10fffe}])', () => {
+  assert.equal(new RE2('[\\0\\x{10ffff}]').test('\u{10ffff}'), true);
+  assert.deepEqual(new RE2('\\d(\\0|\\x{10ffff})').split('0\u{10ffff}'), ['', '\u{10ffff}', '']);
+});
+
+test('a greedy prefix that can contain the pivot literal runs on to its last copy', () => {
+  const text = `${'b'.repeat(300)}cdefbcdef`;
+  assert.equal(new RE2('b[^x]+cdef').exec(text)[0], text);
+  assert.equal(new RE2('b[^x]+ΩÉ').replace(Buffer.from(`${'b'.repeat(60)}ΩÉbΩÉ`), '').length, 0);
+});
+
+test('an optional group that can match empty keeps its capture after the first call', () => {
+  for (const p of ['()?', '(a?)?', '(?:(a|))?']) {
+    const re = new RE2(p);
+    re.exec('');
+    assert.deepEqual([...re.exec('')], ['', ''], p);
+  }
+});
+
+test('a pattern with \\C tests a string without the code made for Buffers', () => {
+  assert.equal(new RE2('\\C*\\d_').test('9_'), true);
+  assert.equal(new RE2('(\\C)*\\d_').test('x9_'), true);
+});
+
+test('(?< inside a class becomes (?P< like in re2', () => {
+  const re = new RE2('[(?<]');
+  assert.equal(re.internalSource, '[(?P<]');
+  assert.equal(re.test('P'), true);
+});
+
+test('a pivot literal is not used when the prefix can run past the delimiter after it', () => {
+  const text = `a timeout x. y timeout z.${'q'.repeat(300)}`;
+  assert.equal(new RE2('[^,]*timeout[^.]*\\.').exec(text)[0], 'a timeout x. y timeout z.');
+});
+
+test('a repeated class that ends at U+10FFFF works in a native regex without the u flag', () => {
+  assert.equal(new RE2('[^\\0-Z]*', 'g').exec('0')[0], '');
+  assert.equal(new RE2('[^\\0-Z]+', 'g').exec('a😀b')[0], 'a😀b');
+});
+
+test('a lazy loop after a pivot literal stays lazy on Buffers', () => {
+  assert.equal(new RE2('z+:z*?').exec(Buffer.from('z:z'))[0].toString(), 'z:');
+  assert.equal(new RE2('\\d+-x+?').exec(Buffer.from('1-xx'))[0].toString(), '1-x');
+});
+
+test('the DFA skip table does not reuse a stale character on a byte string', () => {
+  const re = new RE2('(.*)*x', 'y');
+  re.search(Buffer.from('éx'));
+  assert.equal(re.replace(Buffer.from('éx'), '').length, 0);
+  assert.equal(re.lastIndex, 3);
+});
+
+test('trailing blanks of each line are replaced when the class has more than space and tab', () => {
+  const text = `ab \r\ncd\t \r\nx${'y'.repeat(300)}  \r\n`;
+  assert.equal(new RE2('[ \\t\\r]+$', 'gm').replace(text, '#'), `ab#\ncd#\nx${'y'.repeat(300)}#\n`);
+});
+
+test('blanks before an anchored choice are not skipped when the choice begins with one', () => {
+  assert.equal(new RE2('^\\s*(?: x|yz)').test('   x'), true);
+  assert.equal(new RE2('^\\s*(?: x|yz)').test('   y'), false);
+});
+
+test('byte scanners never read Latin-1 strings as arrays of numeric bytes', () => {
+  const re = new RE2('b$');
+  for (const length of [128, 4]) {
+    const prefix = Buffer.alloc(length, 97);
+    const input = Buffer.concat([prefix, Buffer.from('b')]);
+    for (let i = 0; i < 12; i++) {
+      assert.deepEqual(re.replace(input, '!'), Buffer.concat([prefix, Buffer.from('!')]));
+      assert.deepEqual(re.split(input), [prefix, Buffer.alloc(0)]);
+    }
+  }
+});
+
+test('case folding accounts for letters inside a range with punctuation endpoints', () => {
+  const upper = new RE2('[0-`]', 'i');
+  const lower = new RE2('[`-~]', 'i');
+  assert.equal(upper.test('k'), true);
+  assert.equal(upper.test('K'), true);
+  assert.equal(lower.exec('A')[0], 'A');
+  assert.equal(new RE2('[^0-`]', 'i').test('k'), false);
+});
+
+test('a non-word boundary cannot match inside a surrogate pair', () => {
+  const re = new RE2('\\B');
+  for (let i = 0; i < 12; i++) {
+    assert.equal(re.exec('a😀 ').index, 3);
+    assert.equal(re.exec('a😀b').index, 3);
+  }
+});
+
+test('counted nullable repeats keep their preferred endpoint and captures', () => {
+  const re = new RE2('a(-*|a){2,}');
+  assert.equal(re.test('a-a'), true);
+  assert.deepEqual([...re.exec('a-a')], ['a-', '']);
+  assert.equal(re.replace('a-a', '!'), '!a');
+  assert.deepEqual(re.split('a-a'), ['', '', '', '', '']);
+  assert.equal(new RE2('a(?:-*|a){2,}').exec('a-a')[0], 'a-');
+  assert.equal(re.exec(Buffer.from('a-a'))[0].toString(), 'a-');
+});
+
+test('a lazy separator leaves the following spaces in the field', () => {
+  assert.deepEqual(new RE2('\\s*,\\s*?').split('a,  b'), ['a', '  b']);
+  assert.deepEqual(new RE2('\\s*,\\s*?').split('a , b  , c', 2), ['a', ' b']);
+});
+
+test('lazy leading whitespace removes only the first space', () => {
+  assert.equal(new RE2('^\\s+?|\\s+$', 'g').replace('   a   ', ''), '  a');
+});
+
+test('an end-anchored repeated capture returns the last whole match or undefined', () => {
+  const re = new RE2('(a)*$', 'g');
+  assert.deepEqual([...re.exec('x')], ['', undefined]);
+  assert.deepEqual([...re.exec('xaa')], ['aa', 'a']);
+  assert.deepEqual([...new RE2('([^a])+$', 'g').exec('x😀')], ['x😀', '😀']);
+});
+
+test('matchAll ignores literal hits inside the leading word', () => {
+  const text = 'foox foo '.repeat(40) + '\nfoo bar ';
+  const hits = [...text.matchAll(new RE2('^(\\S+) (foo|bar) ', 'gm'))];
+  assert.deepEqual(hits.map((m) => [m.index, ...m]), [
+    [0, 'foox foo ', 'foox', 'foo'],
+    [text.indexOf('\n') + 1, 'foo bar ', 'foo', 'bar'],
+  ]);
 });
