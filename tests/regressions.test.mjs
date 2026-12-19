@@ -693,3 +693,52 @@ test('matchAll ignores literal hits inside the leading word', () => {
     [text.indexOf('\n') + 1, 'foo bar ', 'foo', 'bar'],
   ]);
 });
+
+test('a case-insensitive range that starts at k or s keeps its other letters', () => {
+  // Both classes fold to three ranges whose starts are those of k and s on their own.
+  for (const [source, word] of [
+    ['a[k-p]', 'al'],
+    ['a[s-v]', 'at'],
+  ]) {
+    const text = `xx ${word} yy`;
+    assert.equal(new RE2(source, 'i').test(text), true);
+    assert.equal(new RE2(source, 'i').test(text.toUpperCase()), true);
+    assert.equal(new RE2(source, 'i').exec('zz '.repeat(200) + text).index, 603);
+    assert.deepEqual(text.match(new RE2(source, 'gi')), [word]);
+  }
+  assert.equal(new RE2('a[k-p]', 'i').test('a\u212a'), true);
+  assert.equal(new RE2('a[s-v]', 'i').test('a\u017f'), true);
+});
+
+test('matchAll takes its line-start shortcut only for a first group that is \\S+', () => {
+  // The negated class has as many ranges as \s and the same ends, but keeps \r.
+  const text = 'zz qq\n'.repeat(60) + 'a\rb foo \nc bar \n';
+  const hits = [...text.matchAll(new RE2('^([^\\t\\n\\x14 ]+) (foo|bar) ', 'gm'))];
+  assert.deepEqual(
+    hits.map((m) => [m.index, ...m]),
+    [
+      [360, 'a\rb foo ', 'a\rb', 'foo'],
+      [369, 'c bar ', 'c', 'bar'],
+    ],
+  );
+});
+
+test('exec keeps a repeated group that can match nothing empty', () => {
+  // A RegExp retries such a group for a longer match, RE2 takes the empty one.
+  for (const [source, text, expected] of [
+    ['(?:b??)?', 'b', ''],
+    ['(?:(?:b??))?', 'b', ''],
+    ['a(?:b??)?', 'ab', 'a'],
+    ['(?:|b)?b', 'bb', 'b'],
+    ['(?:^|b)?', 'b', ''],
+    ['(?:\\b|b)?', 'b', ''],
+    ['(?:b{0,1}?)?', 'b', ''],
+    ['(?:[bc]??)?', 'b', ''],
+    ['(?:b?)?', 'b', 'b'],
+    ['(?:ab)?', 'ab', 'ab'],
+  ]) {
+    assert.deepEqual([...new RE2(source).exec(text)], [expected], source);
+    assert.deepEqual([...text.match(new RE2(source))], [expected], source);
+    assert.deepEqual([...new RE2(source).exec(Buffer.from(text))].map(String), [expected], source);
+  }
+});
