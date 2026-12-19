@@ -1,8 +1,12 @@
 // @ts-self-types="./re2.d.ts"
 'use strict';
 
+// Everything but this file is loaded on first need: a literal pattern needs no parser, and many
+// patterns never need the engine.
 let cachedUtilTypes, cachedParseLib, cachedFastLib, cachedSetClass, cachedFastMethods;
 
+// A script timeout (node:vm) can stop the first load half-way and leave a module without its
+// exports in require.cache. Drop our unfinished modules then and load again.
 const loadOwnModule = (load, exportName) => {
   let loaded = load();
   if (!Object.hasOwn(loaded, exportName)) {
@@ -19,6 +23,10 @@ const utilTypes = () => (cachedUtilTypes ??= require('node:util').types),
 
 const MAX_LAST_INDEX = 0x7fffffff;
 
+// Subjects up to this length are cheap enough to hand to a prefilter or a native RegExp without
+// thinking; longer ones are worth a scanner of their own.
+const SHORT_TEXT = 256;
+
 const FLAG_HAS_INDICES = 1,
   FLAG_GLOBAL = 2,
   FLAG_IGNORE_CASE = 4,
@@ -28,15 +36,20 @@ const FLAG_HAS_INDICES = 1,
   FLAG_STICKY = 64,
   FLAG_BY_CHAR_CODE = new Uint8Array(128);
 
+// The flags that change what a pattern compiles to; the others only change how it is used.
 const COMPILE_FLAGS = FLAG_IGNORE_CASE | FLAG_DOT_ALL;
-FLAG_BY_CHAR_CODE[100] = FLAG_HAS_INDICES;
-FLAG_BY_CHAR_CODE[103] = FLAG_GLOBAL;
-FLAG_BY_CHAR_CODE[105] = FLAG_IGNORE_CASE;
-FLAG_BY_CHAR_CODE[109] = FLAG_MULTILINE;
-FLAG_BY_CHAR_CODE[115] = FLAG_DOT_ALL;
-FLAG_BY_CHAR_CODE[117] = FLAG_UNICODE;
-FLAG_BY_CHAR_CODE[121] = FLAG_STICKY;
+for (const [letter, flag] of [
+  ['d', FLAG_HAS_INDICES],
+  ['g', FLAG_GLOBAL],
+  ['i', FLAG_IGNORE_CASE],
+  ['m', FLAG_MULTILINE],
+  ['s', FLAG_DOT_ALL],
+  ['u', FLAG_UNICODE],
+  ['y', FLAG_STICKY],
+])
+  FLAG_BY_CHAR_CODE[letter.charCodeAt(0)] = flag;
 
+// "u" is always reported: every pattern is a Unicode pattern.
 const FLAGS_STRING_BY_BITS = Array.from(
   { length: 128 },
   (_, bits) =>
@@ -65,6 +78,7 @@ const regExpGetter = (name) => Object.getOwnPropertyDescriptor(RegExp.prototype,
   regExpFlags = regExpGetter('flags'),
   flagsString = (flags) => FLAGS_STRING_BY_BITS[flags];
 
+/** The bits of a flags string or binary value; -1 for a value that is neither. */
 function parseFlags(flagsValue, onUnknown) {
   const text = typeof flagsValue === 'string' ? flagsValue : parseLib().binaryCarrier(flagsValue);
   if (text === null) return -1;
@@ -89,11 +103,14 @@ function patternText(pattern) {
   return parseLib().decodePattern(parseLib().binaryCarrier(pattern));
 }
 
+// Character codes are compared as numbers throughout: the scanners below run for every
+// constructed pattern and must not allocate.
 const isDigit = (c) => (c - 48) >>> 0 <= 9,
-  isAlnum = (c) => ((c | 32) - 97) >>> 0 <= 25 || isDigit(c),
-  isWordChar = (c) => isAlnum(c) || c === 95,
-  isAsciiLetter = (c) => ((c | 32) - 97) >>> 0 <= 25;
+  isAsciiLetter = (c) => ((c | 32) - 97) >>> 0 <= 25,
+  isAlnum = (c) => isAsciiLetter(c) || isDigit(c),
+  isWordChar = (c) => isAlnum(c) || c === 95;
 
+// d w s D W S
 const isClassEscape = (c) =>
   c === 100 || c === 119 || c === 115 || c === 68 || c === 87 || c === 83;
 const hasAsciiLetter = (text) => {
@@ -119,18 +136,35 @@ const makeMatch = (array, index, input, groups) => {
   array.groups = groups;
   return array;
 };
+/** The result of exec() for offsets [start, end, start of group 1, end of group 1, ...]. */
+function matchFromOffsets(offsets, text, groupNames) {
+  const match = [text.slice(offsets[0], offsets[1])];
+  for (let i = 2; i < offsets.length; i += 2)
+    match.push(offsets[i] < 0 ? undefined : text.slice(offsets[i], offsets[i + 1]));
+  return makeMatch(
+    match,
+    offsets[0],
+    text,
+    groupNames.length ? groupsOf(groupNames, match) : undefined,
+  );
+}
+
 function throwIllegalInvocation() {
   throw new TypeError('Illegal invocation');
 }
 
-const REGEX_SYNTAX = '^$.*+?()[]{}|';
-
 const IS_SYNTAX_CHAR = new Uint8Array(128);
-for (const ch of REGEX_SYNTAX + '\\') IS_SYNTAX_CHAR[ch.charCodeAt(0)] = 1;
+for (const ch of '^$.*+?()[]{}|\\') IS_SYNTAX_CHAR[ch.charCodeAt(0)] = 1;
 
+const MAX_PLAIN_LITERAL = 128;
+
+/**
+ * The text a pattern stands for when it is nothing but printable ASCII characters and escaped
+ * punctuation, else null. Such a pattern needs neither the parser nor the engine.
+ */
 function plainLiteral(pattern) {
   const n = pattern.length;
-  if (!n || n > 128) return null;
+  if (!n || n > MAX_PLAIN_LITERAL) return null;
   let unescaped = '',
     hasEscape = false;
   for (let i = 0; i < n; i++) {
@@ -148,41 +182,60 @@ function plainLiteral(pattern) {
       unescaped += pattern[i];
       continue;
     }
-    if (REGEX_SYNTAX.includes(pattern[i])) return null;
+    if (IS_SYNTAX_CHAR[c]) return null;
     if (hasEscape) unescaped += pattern[i];
   }
   return hasEscape ? unescaped : pattern;
 }
 const escapeForRegExp = (text) => text.replace(/[\\/^$.*+?()[\]{}|]/g, '\\$&');
+// "u" for the Kelvin sign and the long s, which fold to k and s only in Unicode mode.
+const foldedLiteralRegExp = (literal) => new RegExp(escapeForRegExp(literal), 'iu');
 
 const LETTERS_BY_RARITY = 'zqjxkvbypgwfmucdlhrsnioate ';
+const COMMON = 99;
 
+// How rare a character is in ordinary text, lowest first. A search for the rarest part of a
+// literal stops least often on the way.
 const rarity = (c) => {
-  if (c === 47 || c === 32 || c === 61 || c === 91 || c === 93 || c === 34) return 99;
+  // / space = [ ] "
+  if (c === 47 || c === 32 || c === 61 || c === 91 || c === 93 || c === 34) return COMMON;
   if (c >= 128) return 1;
   const rank = LETTERS_BY_RARITY.indexOf(String.fromCharCode(c | 32));
   return rank < 0 ? 2 : rank;
 };
 
+/** Finds an ASCII literal whatever its case, for the first calls, before a RegExp is worth it. */
 function makeFoldedFind(literal) {
   const lowerLiteral = literal.toLowerCase();
   return (text) => {
     const lower = text.toLowerCase();
-
+    // Lower-casing covers the Kelvin sign but not the long s, and where it changes the length
+    // (as for a dotted capital I) its indices are not those of the text.
     return lower.length === text.length
       ? lower.replaceAll('ſ', 's').indexOf(lowerLiteral)
-      : text.search(new RegExp(escapeForRegExp(literal), 'iu'));
+      : text.search(foldedLiteralRegExp(literal));
   };
 }
 
+// test() remembers its last answer for subjects in this range of lengths: comparing shorter ones
+// costs as much as searching them, and longer ones should not be kept alive.
+const MEMO_MIN_LENGTH = SHORT_TEXT + 1,
+  MEMO_MAX_LENGTH = 1 << 18;
+// The search for the rare part of a literal gives up after this many false starts.
+const KEY_SEARCH_TRIES = 1000;
+
+/**
+ * test() for a plain literal. A literal that starts with a common character but has a rare one
+ * further on is found by searching for a piece from the rare character and checking around it.
+ */
 function makeLiteralTest(literal) {
   const n = literal.length;
   let lastText = null,
     lastResult = false,
     rarestAt = 0,
-    rarestScore = 99,
+    rarestScore = COMMON,
     keyAt = 0,
-    keyScore = 99;
+    keyScore = COMMON;
   if (n >= 5)
     for (let i = 0; i < n; i++) {
       const score = rarity(literal.charCodeAt(i));
@@ -204,7 +257,7 @@ function makeLiteralTest(literal) {
     if (useKey) {
       let at = keyAt;
 
-      for (let tries = 0; tries < 1000; tries++) {
+      for (let tries = 0; tries < KEY_SEARCH_TRIES; tries++) {
         at = text.indexOf(key, at);
         if (at < 0) break;
         if (text.startsWith(literal, at - keyAt)) {
@@ -215,7 +268,7 @@ function makeLiteralTest(literal) {
       }
       if (!found && at >= 0) found = text.indexOf(literal, at - keyAt) >= 0;
     } else found = text.includes(literal);
-    if (text.length > 256 && text.length <= 262144) {
+    if (text.length >= MEMO_MIN_LENGTH && text.length <= MEMO_MAX_LENGTH) {
       lastText = text;
       lastResult = found;
     }
@@ -223,32 +276,45 @@ function makeLiteralTest(literal) {
   };
 }
 
+// What a quantifier would apply to at the current position.
 const AFTER_NOTHING = 0,
   AFTER_ATOM = 1,
   AFTER_GROUP = 2;
 
+const MAX_SIMPLE_PATTERN = 256,
+  MAX_SIMPLE_DEPTH = 16,
+  MAX_SIMPLE_REPEAT = 50;
+
+/**
+ * Checks a pattern against the syntax that RE2 and JavaScript share and read alike: printable
+ * ASCII, groups, classes, the usual quantifiers, \d \w \s and \b. For such a pattern the
+ * constructor needs no parser (its source is valid as it is), and chooseShortcut may find a way
+ * to answer without the engine. Returns null for everything else.
+ *
+ * Also collects `needle`, a text that every match contains, and `firstChar`, the character that
+ * every match of a pattern anchored with ^ starts with (-1 for none).
+ */
 function scanSimplePattern(pattern, flags) {
   const n = pattern.length;
-  if (!n || n > 256 || flags & FLAG_MULTILINE) return null;
+  if (!n || n > MAX_SIMPLE_PATTERN || flags & FLAG_MULTILINE) return null;
   const ignoreCase = (flags & FLAG_IGNORE_CASE) !== 0;
 
   const shape = {
     groupCount: 0,
-
+    // Places where a match can go one way or another: "|", "?" and bounded repetitions.
     branches: 0,
     hasAlternation: false,
     topLevelAlternation: false,
-    hasUnbounded: false,
-    hasBigRepeat: false,
+    hasUnbounded: false, // * + {n,}
+    hasBigRepeat: false, // {n} or {n,m} with n >= 4
     hasDot: false,
     hasClass: false,
     hasNegatedClass: false,
-    hasRange: false,
-
-    hasOtherClassEscape: false,
+    hasRange: false, // a-z inside a class
+    hasOtherClassEscape: false, // \s \D \W \S
     hasWordBoundary: false,
     hasDollar: false,
-    hasLetter: false,
+    hasLetter: false, // anything that the i flag changes
   };
 
   let longestRun = '',
@@ -257,6 +323,8 @@ function scanSimplePattern(pattern, flags) {
     lastAtom = AFTER_NOTHING,
     afterQuantifier = false,
     quantifiedGroup = false,
+    // A group may match nothing: it has an optional part, or a branch that ends without an atom.
+    emptyGroupPossible = false,
     names = null,
     namePositions = null;
   for (let i = 0; i < n;) {
@@ -269,7 +337,7 @@ function scanSimplePattern(pattern, flags) {
       afterQuantifier = false;
       if (!depth && !shape.topLevelAlternation) {
         const next = pattern.charCodeAt(i);
-
+        // Not required when * ? or { follows, and not as written when its case is ignored.
         if (next !== 42 && next !== 63 && next !== 123 && (!ignoreCase || !isAsciiLetter(c)))
           run += String.fromCharCode(c);
         else {
@@ -282,7 +350,7 @@ function scanSimplePattern(pattern, flags) {
     if (c === 92) {
       if (i + 1 >= n) return null;
       const escaped = pattern.charCodeAt(i + 1);
-      // A non-Unicode RegExp can report a non-boundary inside a surrogate pair.
+      // \B: a non-Unicode RegExp can report a non-boundary inside a surrogate pair.
       if (escaped === 66) return null;
       if (escaped === 98) {
         shape.hasWordBoundary = true;
@@ -297,6 +365,7 @@ function scanSimplePattern(pattern, flags) {
         lastAtom = AFTER_ATOM;
         afterQuantifier = false;
       } else {
+        // Escaped letters and digits mean different things in the two syntaxes.
         if (isAlnum(escaped) || escaped === 47 || escaped >= 127) return null;
         i += 2;
         lastAtom = AFTER_ATOM;
@@ -314,6 +383,7 @@ function scanSimplePattern(pattern, flags) {
       continue;
     }
 
+    // Any other syntax ends the run; after "x+" one x is still certain.
     const kept = c === 43 ? run.slice(-1) : '';
     if (!depth && !shape.topLevelAlternation && run.length > longestRun.length) longestRun = run;
     run = kept;
@@ -324,8 +394,9 @@ function scanSimplePattern(pattern, flags) {
       lastAtom = AFTER_ATOM;
       afterQuantifier = false;
     } else if (c === 40) {
-      if (++depth > 16) return null;
+      if (++depth > MAX_SIMPLE_DEPTH) return null;
       if (pattern.charCodeAt(i + 1) === 63) {
+        // Only (?: and (?<name> ; lookarounds and inline flags are left to the parser.
         const kind = pattern.charCodeAt(i + 2);
         if (kind === 58) i += 3;
         else if (
@@ -350,12 +421,14 @@ function scanSimplePattern(pattern, flags) {
       afterQuantifier = false;
     } else if (c === 41) {
       if (--depth < 0) return null;
+      if (lastAtom === AFTER_NOTHING) emptyGroupPossible = true;
       i++;
       lastAtom = AFTER_GROUP;
       afterQuantifier = false;
     } else if (c === 124) {
       shape.hasAlternation = true;
       shape.branches++;
+      if (depth && lastAtom === AFTER_NOTHING) emptyGroupPossible = true;
       if (!depth) {
         shape.topLevelAlternation = true;
         longestRun = '';
@@ -366,6 +439,7 @@ function scanSimplePattern(pattern, flags) {
     } else if (c === 42 || c === 43 || c === 63) {
       if (!lastAtom || afterQuantifier) return null;
       if (lastAtom === AFTER_GROUP) quantifiedGroup = true;
+      if (depth && c !== 43) emptyGroupPossible = true;
       if (c === 63) shape.branches++;
       else shape.hasUnbounded = true;
       i++;
@@ -373,6 +447,7 @@ function scanSimplePattern(pattern, flags) {
       afterQuantifier = true;
     } else if (c === 123) {
       if (lastAtom !== AFTER_ATOM || afterQuantifier) return null;
+      if (depth) emptyGroupPossible = true;
       i = scanRepeat(pattern, i, shape);
       if (i < 0) return null;
       afterQuantifier = true;
@@ -394,8 +469,10 @@ function scanSimplePattern(pattern, flags) {
 
   const source = hasSlash ? pattern.replaceAll('/', '\\/') : pattern,
     foldsCase = ignoreCase && shape.hasLetter,
+    // k and s (also inside \w) have partners outside ASCII, which only Unicode mode folds.
     jsFlags = foldsCase ? (/[sk]|\\w/i.test(pattern) ? 'iu' : 'i') : '';
 
+  // RE2 writes a named group as (?P<name>.
   let internal = source;
   if (namePositions) {
     internal = '';
@@ -428,6 +505,7 @@ function scanSimplePattern(pattern, flags) {
   }
   const shortcut = chooseShortcut(pattern, source, shape, ignoreCase, foldsCase, jsFlags);
 
+  // A single required character is worth a search only when it is rare in ordinary text.
   const needle =
     longestRun.length >= 2 || (longestRun.length === 1 && '@=[]"<>_'.includes(longestRun))
       ? longestRun
@@ -441,7 +519,8 @@ function scanSimplePattern(pattern, flags) {
     firstChar,
     shortcut,
 
-    quantifiedGroup: quantifiedGroup && shape.groupCount > 0,
+    // A repeated group that exec() cannot hand to a RegExp, see #execSimple.
+    quantifiedGroup: quantifiedGroup && (shape.groupCount > 0 || emptyGroupPossible),
   };
 }
 
@@ -479,8 +558,7 @@ function scanClass(pattern, open, shape) {
         if (isAlnum(last) || last === 47 || last >= 127) return -1;
       }
       if (last < previous) return -1;
-      if ((previous <= 90 && last >= 65) || (previous <= 122 && last >= 97))
-        shape.hasLetter = true;
+      if ((previous <= 90 && last >= 65) || (previous <= 122 && last >= 97)) shape.hasLetter = true;
       shape.hasRange = true;
       i++;
       previous = -2;
@@ -518,7 +596,7 @@ function scanRepeat(pattern, open, shape) {
   if (j >= n || !isDigit(digit) || (digit === 48 && isDigit(pattern.charCodeAt(j + 1)))) return -1;
   while (j < n && isDigit(pattern.charCodeAt(j))) {
     min = min * 10 + pattern.charCodeAt(j++) - 48;
-    if (min > 50) return -1;
+    if (min > MAX_SIMPLE_REPEAT) return -1;
   }
   let max = min;
   if (pattern.charCodeAt(j) === 44) {
@@ -530,7 +608,7 @@ function scanRepeat(pattern, open, shape) {
       max = 0;
       while (j < n && isDigit(pattern.charCodeAt(j))) {
         max = max * 10 + pattern.charCodeAt(j++) - 48;
-        if (max > 50) return -1;
+        if (max > MAX_SIMPLE_REPEAT) return -1;
       }
       if (max < min) return -1;
     }
@@ -544,11 +622,20 @@ function scanRepeat(pattern, open, shape) {
   return end;
 }
 
+/**
+ * A way to answer for a simple pattern without the engine, or null. By kind:
+ *   regexp          source, flags: a native RegExp that finds what RE2 finds and cannot backtrack
+ *                   far; an optional test(text) is a faster way to only test
+ *   testOnlyRegExp  source, flags: a RegExp that agrees on whether there is a match, not on where
+ *   prefixDigits    matchEnd(text): the end of the match of ^prefix\d+, 0 for no match
+ *   tester          test(text): a scanner for one shape of pattern
+ */
 function chooseShortcut(pattern, source, shape, ignoreCase, foldsCase, jsFlags) {
   const n = pattern.length;
   const anchoredStart =
     pattern.charCodeAt(0) === 94 && !shape.hasDollar && !shape.topLevelAlternation;
 
+  // Nothing unbounded and hardly a choice: a backtracking engine has no room to go wrong.
   if (
     !shape.hasUnbounded &&
     !shape.hasDot &&
@@ -562,6 +649,7 @@ function chooseShortcut(pattern, source, shape, ignoreCase, foldsCase, jsFlags) 
     (!foldsCase || (!shape.hasWordBoundary && !shape.hasRange))
   )
     return { kind: 'regexp', source, flags: jsFlags };
+  // Shapes common in logs and configuration: prefix\d+, prefix[^x]*x, \[name\d*\], "\w+ \w{n,}".
   if (!shape.hasDot && !shape.hasWordBoundary && !shape.groupCount) {
     let shortcut = null;
     if (pattern.endsWith('\\d+') && n > 4 && !shape.topLevelAlternation && !shape.hasDollar)
@@ -582,6 +670,7 @@ function chooseShortcut(pattern, source, shape, ignoreCase, foldsCase, jsFlags) 
     if (shortcut) return shortcut;
   }
 
+  // (word|word|...) \w+"
   if (
     !shape.hasDot &&
     !shape.hasWordBoundary &&
@@ -594,6 +683,8 @@ function chooseShortcut(pattern, source, shape, ignoreCase, foldsCase, jsFlags) 
   )
     return { kind: 'regexp', source, flags: foldsCase ? 'iu' : '' };
 
+  // a+b and (a)+b: the lookbehind keeps a RegExp from starting again inside a run of "a" that
+  // has failed already, which would take quadratic time.
   if (
     !ignoreCase &&
     !shape.hasDot &&
@@ -626,6 +717,7 @@ const alnumOrBarOnly = (text, start, end) => {
   return true;
 };
 
+/** prefix\d+ and ^prefix\d+ for a prefix of word characters, "/", ":" and "-". */
 function prefixDigitsShortcut(pattern, source, foldsCase, jsFlags) {
   const n = pattern.length,
     start = pattern.charCodeAt(0) === 94 ? 1 : 0;
@@ -655,6 +747,7 @@ function prefixDigitsShortcut(pattern, source, foldsCase, jsFlags) {
   return null;
 }
 
+/** prefix[^x]*x and prefix[^x]*middle[^x]*x: the text up to the next x decides. */
 function quotedUntilShortcut(pattern) {
   const n = pattern.length,
     open = pattern.indexOf('[^'),
@@ -667,7 +760,7 @@ function quotedUntilShortcut(pattern) {
     !pattern.startsWith(notStop, open) ||
     end + 1 !== n ||
     pattern[end] !== stop ||
-    (REGEX_SYNTAX + '\\').includes(stop) ||
+    IS_SYNTAX_CHAR[pattern.charCodeAt(open + 2)] ||
     !allWordCharsOr(pattern, 0, open, ' :/"\'-=') ||
     !(
       second < 0 ||
@@ -700,6 +793,7 @@ function quotedUntilShortcut(pattern) {
   };
 }
 
+/** \[name\d+\] and \[name\d*\] for a name of word characters, "=" and "-". */
 function bracketDigitsShortcut(pattern, source) {
   const n = pattern.length;
   const required = pattern.charCodeAt(n - 3) === 43;
@@ -725,7 +819,7 @@ function bracketDigitsShortcut(pattern, source) {
   }
 
   let keyAt = 0,
-    keyScore = 99;
+    keyScore = COMMON;
   if (headLength >= 6)
     for (let j = 1; j <= headLength - 3; j++) {
       const score = rarity(head.charCodeAt(j));
@@ -757,6 +851,7 @@ function bracketDigitsShortcut(pattern, source) {
   };
 }
 
+/** "\w+ \w{n,}": two words in quotes, the second of at least n characters. */
 function quotedWordsShortcut(pattern) {
   const n = pattern.length;
   let minLength = 0,
@@ -794,6 +889,19 @@ function quotedWordsShortcut(pattern) {
   };
 }
 
+// A short subject without the text that every match contains, or (for a pattern anchored at the
+// start) with another first character, cannot match.
+const missesRequiredText = (simple, text) =>
+  text.length <= SHORT_TEXT &&
+  ((simple.firstChar >= 0 && (!text.length || text.charCodeAt(0) !== simple.firstChar)) ||
+    (simple.needle !== '' && !text.includes(simple.needle)));
+
+// Most objects are used a few times at most. Their first calls on short subjects are answered by
+// a direct search, before a RegExp or a matcher is built for the calls that may follow.
+const TEST_WARMUP_CALLS = 4,
+  EXEC_WARMUP_CALLS = 12,
+  WARMUP_MAX_LENGTH = 128;
+
 const UNICODE_WARNING_LEVELS = ['nothing', 'warnOnce', 'warn', 'throw'];
 let unicodeWarningLevel = 'nothing',
   warnedOnce = 0;
@@ -811,12 +919,23 @@ function warnMissingUnicode(forSet) {
 let isRE2, flagsOf, sourceOf, privateAccess;
 
 class RE2Object {
+  // The pattern is kept in one of three forms: #literal or #foldedLiteral (a text to find as
+  // written, or whatever its case), #simple (the result of scanSimplePattern, parsed only when an
+  // engine is needed) or #ast (the parsed tree).
+  //
+  // #testRegExp, #testFn, #execRegExp, #execFn, #matchFn, #splitFn and #replaceCache are fast
+  // paths. The slow paths below and lib/fast.js install them once a way to answer a kind of call
+  // is known, and the public methods try them first. #shared is what lib/fast.js keeps for this
+  // object: the compiled pattern and the fast paths for Buffers.
+  //
+  // The fields are not grouped by meaning, because their order is the order V8 lays them out in:
+  // with the fast paths moved further down, test() of a literal measured about 15% slower.
   #testRegExp = null;
   #testFn = null;
   #literal = null;
   #foldedLiteral = null;
   #foldedFind = null;
-  #internal = null;
+  #internal = null; // the pattern in RE2 syntax
   #ast = null;
   #simple = null;
   #groupCount = 0;
@@ -835,6 +954,8 @@ class RE2Object {
   #hasIndices;
   #lastIndex = 0;
 
+  // lastIndex is an own accessor and the second own property, so the initializer of the property
+  // after it defines it.
   internalSource;
 
   hasIndices = RE2Object.#defineLastIndex(this);
@@ -887,19 +1008,17 @@ class RE2Object {
   }
 
   static #lastIndexProperty = {
+    // Also read through objects that inherit from an RE2 object.
     get() {
       let re = this;
       while (re !== null && !isRE2(re)) re = Object.getPrototypeOf(re);
       return re === null ? undefined : re.#lastIndex;
     },
 
+    // Only numbers are taken, truncated and clamped to [0, 2^31 - 1]; NaN counts as 0.
     set(value) {
       try {
-        if (value === 0) {
-          this.#lastIndex = 0;
-          return;
-        }
-
+        // Reading the field first makes any receiver but an RE2 object throw, whatever the value.
         const current = this.#lastIndex;
         if (typeof value !== 'number') this.#lastIndex = current;
         else if (value > 0) this.#lastIndex = value > MAX_LAST_INDEX ? MAX_LAST_INDEX : value | 0;
@@ -915,13 +1034,18 @@ class RE2Object {
     Object.defineProperty(re, 'lastIndex', RE2Object.#lastIndexProperty);
   }
 
+  #setLiteral(literal, flags) {
+    this.#groupNames = [];
+    if (!(flags & FLAG_IGNORE_CASE) || !hasAsciiLetter(literal)) this.#literal = literal;
+    else this.#foldedLiteral = literal;
+  }
+
   #compile(parse, internal, flags, fromString) {
-    const literal = plainLiteral(internal);
-    if (literal !== null && literal === internal) {
-      this.#groupNames = [];
+    // A pattern from a string comes here only after it was found to be no literal, and no
+    // translation makes it one.
+    if (!fromString && plainLiteral(internal) === internal) {
       this.internalSource = internal;
-      if (!(flags & FLAG_IGNORE_CASE) || !hasAsciiLetter(literal)) this.#literal = literal;
-      else this.#foldedLiteral = literal;
+      this.#setLiteral(internal, flags);
       return;
     }
     const {
@@ -946,12 +1070,13 @@ class RE2Object {
     let flags = givenFlags >= 0 ? givenFlags : 0,
       validPattern = true;
     if (typeof pattern !== 'string') {
+      // Without a flags argument, an RE2 object or a RegExp brings its own.
       if (!hasFlagsArg) {
         if (other) flags = other.#flags;
         else if (utilTypes().isRegExp(pattern)) flags = regExpFlagBits(pattern);
       }
       validPattern = other !== null || isPatternInput(pattern);
-
+      // With usable flags, any other value stands for an empty pattern with the source "".
       if (!validPattern && givenFlags < 0)
         throw new TypeError(
           'Expected string, Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer, RegExp, or RE2 as the 1st argument.',
@@ -966,6 +1091,7 @@ class RE2Object {
     else if (other && (flags & COMPILE_FLAGS) === (other.#flags & COMPILE_FLAGS))
       this.#initFromSameRE2(other);
     else {
+      // A RegExp, bytes, or an RE2 object that has to be compiled again for other flags.
       const parse = parseLib();
       let internal, source;
       if (other) {
@@ -996,9 +1122,7 @@ class RE2Object {
     if (literal !== null) {
       this.#internal = this.#source = pattern;
       this.internalSource = flags & FLAG_MULTILINE ? '(?m)' + pattern : pattern;
-      this.#groupNames = [];
-      if (!(flags & FLAG_IGNORE_CASE) || !hasAsciiLetter(literal)) this.#literal = literal;
-      else this.#foldedLiteral = literal;
+      this.#setLiteral(literal, flags);
       return;
     }
     const simple = scanSimplePattern(pattern, flags);
@@ -1017,6 +1141,7 @@ class RE2Object {
     this.#compile(parse, prepared.internal, flags, true);
   }
 
+  // Shares everything that was worked out for the other object, the compiled pattern included.
   #initFromSameRE2(other) {
     this.#source = other.#source;
     this.#literal = other.#literal;
@@ -1030,6 +1155,7 @@ class RE2Object {
     this.internalSource = other.internalSource;
   }
 
+  // The fields are read and written by lib/fast.js (bindRE2).
   #sharedState() {
     return (this.#shared ??= {
       flags: this.#flags,
@@ -1065,6 +1191,8 @@ class RE2Object {
     if (this.#shared && !this.#shared.matcher) this.#shared.keptSubject = null;
   }
 
+  // Each public method tries the fast paths installed for it first. Reading a private field also
+  // rejects a receiver that is not an RE2 object.
   test(text = undefined) {
     let testRegExp;
     try {
@@ -1073,7 +1201,7 @@ class RE2Object {
       throwIllegalInvocation();
     }
     if (typeof text === 'string') {
-      if (testRegExp !== null && (text.length <= 256 || this.#testFn === null))
+      if (testRegExp !== null && (text.length <= SHORT_TEXT || this.#testFn === null))
         return testRegExp.test(text);
       if (this.#testFn !== null) return this.#testFn(text);
     } else if (this.#shared !== null && this.#shared.bufferTest !== null && Buffer.isBuffer(text))
@@ -1081,6 +1209,8 @@ class RE2Object {
     return this.#testSlowPath(text);
   }
 
+  // Chooses a fast path for the test() calls to come where the pattern allows one, else asks the
+  // engine.
   #testSlowPath(text) {
     if (typeof text === 'string' && !this.#updatesLastIndex && !this.#shared?.matcher) {
       if (this.#literal !== null) return (this.#testFn = makeLiteralTest(this.#literal))(text);
@@ -1096,36 +1226,45 @@ class RE2Object {
 
           try {
             const regExp = new RegExp(shortcut.source, shortcut.flags);
-
+            // A RegExp that begins with a class has many places to start: look for the required
+            // text first.
             if (kind === 'regexp' && this.#source.charCodeAt(0) === 91 && simple.needle) {
               const needle = simple.needle;
               return (this.#testFn = (s) => s.includes(needle) && regExp.test(s))(text);
             }
             this.#testRegExp = regExp;
             return regExp.test(text);
-          } catch {}
+          } catch {
+            // JavaScript rejects a few things that RE2 takes, such as an escaped "-" under the
+            // u flag. The engine handles those.
+          }
         }
-        if (text.length <= 256) {
+        // The same check as missesRequiredText(), written out on purpose: with the call this
+        // method is small enough for V8 to inline into test(), and test() of a literal then
+        // measured 25% slower.
+        if (text.length <= SHORT_TEXT) {
           if (simple.firstChar >= 0 && (!text.length || text.charCodeAt(0) !== simple.firstChar))
             return false;
           if (simple.needle && !text.includes(simple.needle)) return false;
         }
-
         this.#parsedAst();
       }
     }
     return fastMethods().test(this, text);
   }
+
   #testFoldedLiteral(text) {
     const literal = this.#foldedLiteral;
 
-    if (this.#warmupCalls < 4 && text.length <= 256) {
+    if (this.#warmupCalls < TEST_WARMUP_CALLS && text.length <= SHORT_TEXT) {
       this.#warmupCalls++;
       return (this.#foldedFind ??= makeFoldedFind(literal))(text) >= 0;
     }
-    const regExp = new RegExp(escapeForRegExp(literal), 'iu');
+    const regExp = foldedLiteralRegExp(literal);
     this.#testRegExp = regExp;
 
+    // Long subjects go to the engine's scanner, which does not know the partners of k and s
+    // outside ASCII.
     if (!/[sk]/i.test(literal)) {
       let scanner;
       this.#testFn = (s) =>
@@ -1133,7 +1272,9 @@ class RE2Object {
           ? scanner.find(s, 0) >= 0
           : regExp.test(s);
     }
-    return text.length <= 256 || this.#testFn === null ? regExp.test(text) : this.#testFn(text);
+    return text.length <= SHORT_TEXT || this.#testFn === null
+      ? regExp.test(text)
+      : this.#testFn(text);
   }
 
   exec(text = undefined) {
@@ -1157,68 +1298,93 @@ class RE2Object {
     return this.#execSlowPath(text);
   }
 
+  // Like #testSlowPath; the paths chosen here are for a search from the start of a string.
   #execSlowPath(text) {
     if (typeof text === 'string' && this.#lastIndex === 0 && !this.#hasIndices && !this.#sticky) {
-      if (this.#literal !== null) {
-        const literal = this.#literal;
-        if (!this.#updatesLastIndex) {
-          const exec = (s) => {
-            const at = s.indexOf(literal);
-            return at < 0 ? null : makeMatch([literal], at, s);
-          };
-          this.#execFn = exec;
-          return exec(text);
-        }
-        const at = text.indexOf(literal);
-        if (at < 0) {
-          this.#resetLastIndex();
-          return null;
-        }
-        this.#lastIndex = at + literal.length;
-        return makeMatch([literal], at, text);
+      if (this.#literal !== null) return this.#execLiteral(text);
+      let result;
+      if (!this.#updatesLastIndex) {
+        if (this.#foldedLiteral !== null) return this.#execFoldedLiteral(text);
+        if (this.#simple) result = this.#execSimple(text);
       }
-      if (this.#foldedLiteral !== null && !this.#updatesLastIndex) {
-        const literal = this.#foldedLiteral;
-        if (this.#warmupCalls < 12 && text.length <= 256) {
-          this.#warmupCalls++;
-          const at = (this.#foldedFind ??= makeFoldedFind(literal))(text);
-          return at < 0 ? null : makeMatch([text.slice(at, at + literal.length)], at, text);
+      if (result === undefined) result = this.#execUnprepared(text);
+      if (result !== undefined) return result;
+    }
+    return fastMethods().exec(this, text);
+  }
+
+  #execLiteral(text) {
+    const literal = this.#literal;
+    if (!this.#updatesLastIndex) {
+      const exec = (s) => {
+        const at = s.indexOf(literal);
+        return at < 0 ? null : makeMatch([literal], at, s);
+      };
+      this.#execFn = exec;
+      return exec(text);
+    }
+    const at = text.indexOf(literal);
+    if (at < 0) {
+      this.#resetLastIndex();
+      return null;
+    }
+    this.#lastIndex = at + literal.length;
+    return makeMatch([literal], at, text);
+  }
+
+  #execFoldedLiteral(text) {
+    const literal = this.#foldedLiteral;
+    if (this.#warmupCalls < EXEC_WARMUP_CALLS && text.length <= SHORT_TEXT) {
+      this.#warmupCalls++;
+      const at = (this.#foldedFind ??= makeFoldedFind(literal))(text);
+      return at < 0 ? null : makeMatch([text.slice(at, at + literal.length)], at, text);
+    }
+    const regExp = foldedLiteralRegExp(literal);
+    this.#execRegExp = regExp;
+    return regExp.exec(text);
+  }
+
+  /** The match or null; undefined (with the pattern parsed) where no shortcut applies. */
+  #execSimple(text) {
+    const simple = this.#simple,
+      shortcut = simple.shortcut;
+    if (missesRequiredText(simple, text)) return null;
+    if (shortcut?.kind === 'prefixDigits') {
+      const end = shortcut.matchEnd(text);
+      return end ? makeMatch([text.slice(0, end)], 0, text) : null;
+    }
+    // JavaScript and RE2 disagree about what a group holds after it was repeated, and about a
+    // repeated group that can match nothing: JavaScript retries it for a longer match.
+    if (shortcut?.kind === 'regexp' && !simple.quantifiedGroup) {
+      try {
+        const regExp = new RegExp(shortcut.source, shortcut.flags);
+        if (simple.needle) {
+          const needle = simple.needle;
+          return (this.#execFn = (s) => (s.includes(needle) ? regExp.exec(s) : null))(text);
         }
-        const regExp = new RegExp(escapeForRegExp(literal), 'iu');
         this.#execRegExp = regExp;
         return regExp.exec(text);
-      } else if (this.#simple && !this.#updatesLastIndex) {
-        const simple = this.#simple,
-          shortcut = simple.shortcut;
-        if (text.length <= 256) {
-          if (simple.firstChar >= 0 && (!text.length || text.charCodeAt(0) !== simple.firstChar))
-            return null;
-          if (simple.needle && !text.includes(simple.needle)) return null;
-        }
-        if (shortcut?.kind === 'prefixDigits') {
-          const end = shortcut.matchEnd(text);
-          return end ? makeMatch([text.slice(0, end)], 0, text) : null;
-        }
-        if (shortcut?.kind === 'regexp' && !simple.quantifiedGroup) {
-          try {
-            const regExp = new RegExp(shortcut.source, shortcut.flags);
-            if (simple.needle) {
-              const needle = simple.needle;
-              return (this.#execFn = (s) => (s.includes(needle) ? regExp.exec(s) : null))(text);
-            }
-            this.#execRegExp = regExp;
-            return regExp.exec(text);
-          } catch {}
-        }
-        if (!this.#ast) this.#parsedAst();
+      } catch {
+        // Not valid in JavaScript, see #testSlowPath.
       }
+    }
+    this.#parsedAst();
+    return undefined;
+  }
 
-      // A required final ASCII literal can rule out a cold miss without
-      // constructing a matcher for the entire pattern.
-      if (this.#ast && !this.#shared && text.length > 128) {
+  /**
+   * An answer for a parsed pattern that has no matcher yet, without building one: the match,
+   * null, or undefined when the engine has to be asked.
+   */
+  #execUnprepared(text) {
+    const ast = this.#ast;
+    if (!ast) return undefined;
+    if (text.length > WARMUP_MAX_LENGTH) {
+      // A pattern that ends with an ASCII character cannot match a text without it.
+      if (!this.#shared) {
         const { OP_CONCAT, OP_LITERAL, FOLD_CASE } = parseLib();
-        if (this.#ast.op === OP_CONCAT) {
-          const tail = this.#ast.subs.at(-1);
+        if (ast.op === OP_CONCAT) {
+          const tail = ast.subs.at(-1);
           if (
             tail.op === OP_LITERAL &&
             tail.codePoint < 128 &&
@@ -1228,31 +1394,18 @@ class RE2Object {
             return null;
         }
       }
-      if (
-        !this.#shared?.matcher &&
-        !this.#updatesLastIndex &&
-        this.#ast &&
-        this.#warmupCalls < 12 &&
-        text.length <= 128
-      ) {
-        this.#warmupCalls++;
-        const offsets = parseLib().quickExec(this.#ast, this.#groupCount, text, 0, false);
-        if (offsets !== undefined) {
-          if (!offsets) return null;
-          const groups = [text.slice(offsets[0], offsets[1])];
-          for (let i = 2; i < offsets.length; i += 2)
-            groups.push(offsets[i] < 0 ? undefined : text.slice(offsets[i], offsets[i + 1]));
-          return makeMatch(
-            groups,
-            offsets[0],
-            text,
-            this.#groupNames.length ? groupsOf(this.#groupNames, groups) : undefined,
-          );
-        }
-        this.#warmupCalls = 12;
-      }
+      return undefined;
     }
-    return fastMethods().exec(this, text);
+    if (this.#shared?.matcher || this.#updatesLastIndex || this.#warmupCalls >= EXEC_WARMUP_CALLS)
+      return undefined;
+    this.#warmupCalls++;
+    const offsets = parseLib().quickExec(ast, this.#groupCount, text, 0, false);
+    if (offsets === undefined) {
+      // The pattern or this text is too much for the quick matcher: do not try again.
+      this.#warmupCalls = EXEC_WARMUP_CALLS;
+      return undefined;
+    }
+    return offsets && matchFromOffsets(offsets, text, this.#groupNames);
   }
 
   search(text = undefined) {
@@ -1322,16 +1475,17 @@ class RE2Object {
         const result = this.#shared.stringReplace(text, replacement);
         if (result !== undefined) return result;
       }
-    } else if (
-      this.#shared !== null &&
-      this.#shared.bufferReplace !== null &&
-      Buffer.isBuffer(text) &&
-      text.length <= this.#shared.bufferReplace.maxLength &&
-      this.#lastIndex <= text.length &&
-      this.#shared.bufferReplace.replacement === replacement
-    ) {
-      this.#resetLastIndex();
-      return this.#shared.bufferReplace.replace(text, this.#shared.bufferReplace.replacementBytes);
+    } else if (this.#shared !== null && this.#shared.bufferReplace !== null) {
+      const cached = this.#shared.bufferReplace;
+      if (
+        Buffer.isBuffer(text) &&
+        text.length <= cached.maxLength &&
+        this.#lastIndex <= text.length &&
+        cached.replacement === replacement
+      ) {
+        this.#resetLastIndex();
+        return cached.replace(text, cached.replacementBytes);
+      }
     }
     return fastMethods().replace(this, text, replacement);
   }
@@ -1341,6 +1495,8 @@ class RE2Object {
   }
 }
 
+// A function and not the class itself, so that it can be called without `new`. A subclass
+// constructs through new.target.
 /** @type {import('./re2.d.ts')} */
 function RE2(pattern, flags) {
   const hasFlags = arguments.length > 1;
@@ -1361,6 +1517,7 @@ Object.assign(RE2.prototype, {
   [Symbol.replace]: RE2.prototype.replace,
   [Symbol.split]: RE2.prototype.split,
 
+  // (0, ...) keeps the function without a name.
   [Symbol.matchAll]:
     (0,
     function (str) {
@@ -1372,6 +1529,8 @@ Object.assign(RE2.prototype, {
     }),
 });
 
+// RE2.Set lives in lib/engine.js and is loaded on first use. RE2Set is its public face: the real
+// class inherits from RE2Set.prototype, whose methods pass the call on.
 function loadSetClass() {
   if (!cachedSetClass) {
     cachedSetClass = loadOwnModule(() => require('./lib/engine.js'), 'defineSet').defineSet(
@@ -1410,6 +1569,7 @@ for (const name of ['test', 'match', 'toString'])
   Object.defineProperty(RE2Set.prototype, name, {
     value: {
       [name](...args) {
+        // No set can exist before the class does.
         if (!cachedSetClass) throwIllegalInvocation();
         return cachedSetClass.prototype[name].apply(this, args);
       },
