@@ -1185,6 +1185,8 @@ class RE2Object {
       stringReplace: null,
       replaceTemplate: null,
       keptSubject: null,
+      tailText: null,
+      tail: null,
     });
   }
 
