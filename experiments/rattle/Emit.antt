@@ -1,0 +1,81 @@
+-- Tiny JS emitter for the scalar subset of kernels.rt. Never use on
+-- untrusted input. Unsupported nodes cause the host build to fail.
+from RattleReference.Names.Crates use Crate
+from RattleReference.Names.Items use Item, since, a_function, a_module, written, Parameter
+from RattleReference.Prelude use Text, [], accepted, refused, text, ◌∷◌, ◌++◌, flat_map
+from RattleReference.Program.Crates use compile_crate
+from RattleReference.Program.Linking use no_crates
+from Rattle.syntax.specs.Ast use Ast, Sort
+from Rattle.syntax.specs.Grammar use body
+from Rattle.syntax.specs.Input use from_source
+from Rattle.syntax.types use token-TokenKind, Eq, EqEq, Ne, AndAnd, OrOr, And, Or, Bang, Plus, Minus, PlusEq, MinusEq, Lt, Le, Gt, Ge
+from std.Option use some, none
+from std.Bool use true, false
+
+abbrev op : token-TokenKind → Text
+op Eq = text "="
+op EqEq = text "==="
+op Ne = text "!=="
+op AndAnd = text "&&"
+op OrOr = text "||"
+op And = text "&"
+op Or = text "|"
+op Bang = text "!"
+op Plus = text "+"
+op Minus = text "-"
+op PlusEq = text "+="
+op MinusEq = text "-="
+op Lt = text "<"
+op Le = text "<="
+op Gt = text ">"
+op Ge = text ">="
+op _ = text "@"
+
+abbrev emit : {s : Sort} → Ast s → Text
+emit Ast.nil = []
+emit (Ast.cons x Ast.nil) = emit x
+emit (Ast.cons x xs) = emit x ++ emit xs
+emit (Ast.pattern_parameter p _) = emit p ++ text ","
+emit (Ast.binding false _ n) = n
+emit (Ast.path_pattern p) = emit p
+emit (Ast.plain_path (Ast.cons (Ast.plain_segment n Ast.nil) Ast.nil)) = n
+emit (Ast.named p) = emit p
+emit (Ast.literal n) = n
+emit (Ast.unary k x) = op k ++ text "(" ++ emit x ++ text ")"
+emit (Ast.binary l k r) = text "(" ++ emit l ++ op k ++ emit r ++ text ")"
+emit (Ast.call f (Ast.cons x Ast.nil)) = emit f ++ text "(" ++ emit x ++ text ")"
+emit (Ast.call f (Ast.cons x (Ast.cons y Ast.nil))) = emit f ++ text "(" ++ emit x ++ text "," ++ emit y ++ text ")"
+emit (Ast.break none Ast.none) = text "break"
+emit (Ast.return (Ast.some x)) = text "return " ++ emit x
+emit (Ast.if_else c consequent Ast.none) = text "if(" ++ emit c ++ text "){" ++ emit consequent ++ text "}"
+emit (Ast.while none c xs) = text "while(" ++ emit c ++ text "){" ++ emit xs ++ text "}"
+emit (Ast.evaluate x true) = emit x ++ text ";"
+emit (Ast.evaluate x false) = emit x ++ text ";"
+emit (Ast.let_statement p Ast.none (Ast.some value) Ast.none) =
+    text "let " ++ emit p ++ text "=" ++ emit value ++ text ";"
+emit _ = text "@"
+
+abbrev param : Parameter → Text
+param p = emit p.pattern ++ text ","
+
+abbrev function : Item → Text
+function item = elim item.kind [
+  | a_module ↦ []
+  | a_function record { body = written source; parameters = args; .. } ↦
+      elim (body (from_source source)) [
+        | some trees ↦ text "function " ++ item.name ++ text "(" ++ flat_map param args ++ text "){" ++ emit trees ++ text "}" ++ [ 10 ]
+        | none ↦ text "@body"
+      ]
+  | _ ↦ text "@item"
+]
+
+abbrev build : Text → Text
+build input =
+  let env = no_crates (record { max_type_depth = 128 }) (record { search_depth = 128; max_macro_depth = 128 }) in
+  let crate : Crate = record { name = text "core"; dependencies = []; files = [ ([], input) ]; } in
+  elim (compile_crate env crate tt) [
+    | accepted out ↦ flat_map function (since 0 out.0.items)
+    | refused _ ↦ text "@refused"
+  ]
+
+abbrev pub value : Text
