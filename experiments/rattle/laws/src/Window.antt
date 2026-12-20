@@ -1,0 +1,19 @@
+-- Window skip used by makeRunScanner for single-code-unit classes.
+-- All indices are inclusive here. 'accepts i' is the class predicate.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from std.Bool use Bool, false, true, true≢false
+from std.Path use ◌≡◌, ◌∙◌, sym
+
+-- q is a lower bound for the final index of any remaining window.
+-- A miss at bad in [q+1-width, q] establishes a strictly later lower
+-- bound, bad+width. The start of a valid window is called first.
+skip : (accepts : ℕ → Bool) (width q bad first : ℕ) →
+  bad ≤ q → q < bad + width → q < first + width →
+  accepts bad ≡ false →
+  ((i : ℕ) → first ≤ i → i < first + width → accepts i ≡ true) →
+  (q < bad + width) × (bad + width < first + width)
+skip accepts width q bad first le inWindow remaining miss valid =
+  (inWindow, omega notInside)
+  where
+    notInside : first ≤ bad → ⊥
+    notInside inside = true≢false (sym (valid bad inside omega) ∙ miss)

@@ -3,6 +3,42 @@ import test from 'node:test';
 
 import RE2 from '../re2.js';
 
+test('global searches reuse a failed continuation instead of rescanning the suffix', () => {
+  const text = 'a'.repeat(64_000);
+  const re = new RE2('a.*[0-9]|a', 'g');
+  const start = process.cpuUsage();
+  assert.equal(re.match(text).length, text.length);
+  assert.equal(re.replace(text, '-'), '-'.repeat(text.length));
+  assert.equal(re.split(text).length, text.length + 1);
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 500_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assert.deepEqual(re.match(text + '7'), [text + '7']);
+});
+
+test('a failed suffix is specific to its DFA state, position and input', () => {
+  const prefix = 'a'.repeat(300);
+  const re = new RE2('a.*z|b.*x$|.', 'g');
+  assert.deepEqual(re.match(prefix + 'bbbx'), [...prefix, 'bbbx']);
+  assert.deepEqual(re.match(prefix + '\nabbz'), [...prefix, 'abbz']);
+  assert.deepEqual(re.match(prefix + 'bbbz'), [prefix + 'bbbz']);
+  const emoji = '😀'.repeat(200);
+  assert.deepEqual(new RE2('.*z|.', 'g').match(emoji), [...emoji]);
+  assert.equal(new RE2('.*z|', 'g').match(emoji).length, 201);
+});
+
+test('nested replacements keep separate continuations and capture groups', () => {
+  const re = new RE2('(a.*z)|(a)', 'g');
+  const text = 'a'.repeat(300);
+  const result = re.replace(text, (match, long, short, index) => {
+    if (index === 1) assert.equal(re.replace(text + 'z', '<$1>'), '<' + text + 'z>');
+    assert.equal(long, undefined);
+    assert.equal(short, 'a');
+    return '-';
+  });
+  assert.equal(result, '-'.repeat(text.length));
+  assert.equal(re.lastIndex, 0);
+});
+
 // In each case the old scan restarted an unbounded search at every candidate.
 for (const [pattern, method, makeText] of [
   ['a.*[bc]', 'test', () => 'a\n'.repeat(128_000) + 'b'],
@@ -48,6 +84,36 @@ test('backward scans allow shorter runs to satisfy a boundary or an earlier toke
   assert.equal(new RE2('\\b[ab.!]+x', 'g').replace('gab.ax', '-'), 'gab-');
   assert.equal(new RE2('a[bc]{0,1}a{0,2}x').test('aax'), true);
   assert.equal(new RE2('a[bc]*a*$').test('aa'), true);
+});
+
+test('a failed run window can be followed immediately by the first valid run', () => {
+  for (const width of [4, 9]) {
+    for (const pattern of [`[a-z]{${width}}`, `[a-z]{${width},}?`, `\\b[a-z]{${width},}\\b`]) {
+      const re = new RE2(pattern, 'g');
+      const testOnly = new RE2(pattern);
+      for (let gap = 0; gap < width; gap++) {
+        const miss = ('a'.repeat(gap) + '!').repeat(20);
+        const text = miss + 'b'.repeat(width + 2);
+        assert.equal(testOnly.test(miss), false);
+        assert.equal(testOnly.test(text), true);
+        assert.equal(testOnly.test(Buffer.from(text)), true);
+        assert.deepEqual(re.match(text), text.match(new RegExp(pattern, 'gu')));
+      }
+    }
+  }
+});
+
+test('a complete window still needs its requested word boundaries', () => {
+  for (const [pattern, miss, hit] of [
+    ['\\b\\d{5,}', 'x123456', ' 123456'],
+    ['\\d{5,}\\b', '123456x', '123456 '],
+  ]) {
+    const re = new RE2(pattern);
+    const text = (miss + ' ').repeat(100);
+    for (const subject of [text, Buffer.from(text)]) assert.equal(re.test(subject), false);
+    for (const subject of [text + hit, Buffer.from(text + hit)])
+      assert.equal(re.test(subject), true);
+  }
 });
 
 test('global bounded runs consume only the match, including whole code points', () => {

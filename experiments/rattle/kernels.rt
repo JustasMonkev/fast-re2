@@ -1,0 +1,73 @@
+// Scalar kernels; string, byte and transition-table reads are host operations.
+// All positions are nonnegative JS indices, and class codes are at most 17 bits.
+pub mod kernels {
+    pub fn join(mut i: usize, pos: usize, mut prev: i64, state: i64,
+                class_of: fn(usize) -> usize, step: fn(i64, usize) -> i64) -> bool {
+        if i > pos || pos - i > 64 { return false; }
+        while i < pos {
+            let cls = class_of(i);
+            prev = step(prev, cls & 65535);
+            if prev <= 0 { return false; }
+            i += 1;
+            if cls >= 65536 { i += 1; }
+        }
+        return i == pos && prev == state;
+    }
+
+    // End relative to start is width - 1. A failure at a - 1 rules
+    // out every end before a + delta, including the current probe.
+    pub fn window(q: usize, delta: usize, accepts: fn(usize) -> bool) -> usize {
+        let mut a = q;
+        while a > q - delta && accepts(a - 1) { a -= 1; }
+        if a > q - delta { return a + delta; }
+        return q;
+    }
+
+    pub fn enough(test: bool, wide: bool, right: bool) -> bool {
+        return test && !wide && !right;
+    }
+
+    // 0: stop, 1: plain, 2: letter, 3: slash, 4: punctuation with regex meaning.
+    pub fn classify(c: usize) -> usize {
+        if c < 32 || c >= 127 { return 0; }
+        if c == 47 { return 3; }
+        if c == 36 || c == 40 || c == 41 || c == 42 || c == 43 || c == 46 ||
+           c == 63 || c == 91 || c == 92 || c == 93 || c == 94 || c == 123 ||
+           c == 124 || c == 125 { return 4; }
+        if c >= 65 && c <= 90 || c >= 97 && c <= 122 { return 2; }
+        return 1;
+    }
+
+    pub fn literal(mut i: usize, n: usize, kind: fn(usize) -> usize) -> usize {
+        while i < n {
+            let k = kind(i);
+            if k != 1 && k != 2 { break; }
+            i += 1;
+        }
+        return i;
+    }
+
+    pub fn simple(mut i: usize, n: usize, folded: bool, ignore_case: bool,
+                  kind: fn(usize) -> usize) -> usize {
+        while i < n {
+            let k = kind(i);
+            if k == 0 || k == 4 || (ignore_case && (k == 2) != folded) { break; }
+            i += 1;
+        }
+        return i;
+    }
+
+    pub fn set_span(mut i: usize, n: usize, kind: fn(usize) -> usize) -> usize {
+        while i < n {
+            let k = kind(i);
+            if k == 0 || k == 4 { break; }
+            i += 1;
+        }
+        return i;
+    }
+
+    pub fn required_end(i: usize, next: usize, counted: bool) -> usize {
+        if next == 42 || next == 63 || (counted && next == 123) { return i - 1; }
+        return i;
+    }
+}

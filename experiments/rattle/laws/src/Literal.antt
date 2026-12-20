@@ -1,0 +1,36 @@
+-- Batching an uninterrupted, nonempty span of literal atoms.
+-- The scanner splits at escapes, class syntax and changes of folding mode.
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌∷◌, ◌++◌, map
+from std.Path use ap, refl, ◌≡◌
+from std.Bool use Bool, false, true
+
+-- A trailing optional quantifier excludes just the final atom.
+abbrev keep : Bool → List ℕ → List ℕ
+keep true [] = []
+keep true [ x ] = []
+keep true (x ∷ y ∷ xs) = x ∷ keep true (y ∷ xs)
+keep false xs = xs
+
+-- The old scan folds each character unless the last one is optional.
+abbrev scalar : (ℕ → ℕ) → Bool → List ℕ → List ℕ
+scalar f b [] = []
+scalar f true [ x ] = []
+scalar f false [ x ] = [ f x ]
+scalar f b (x ∷ y ∷ xs) = f x ∷ scalar f b (y ∷ xs)
+
+batch : (f : ℕ → ℕ) (b : Bool) (xs : List ℕ) →
+    scalar f b xs ≡ map f (keep b xs)
+batch f true [] = refl
+batch f false [] = refl
+batch f true [ x ] = refl
+batch f false [ x ] = refl
+batch f true (x ∷ y ∷ xs) = ap (λ rest. f x ∷ rest) (batch f true (y ∷ xs))
+batch f false (x ∷ y ∷ xs) = ap (λ rest. f x ∷ rest) (batch f false (y ∷ xs))
+
+-- A printable ASCII fold maps one code unit to one code unit; combining
+-- spans before folding preserves the strings being compared by Set.
+combine : (f : ℕ → ℕ) (xs ys : List ℕ) →
+    map f (xs ++ ys) ≡ map f xs ++ map f ys
+combine f [] ys = refl
+combine f (x ∷ xs) ys = ap (λ rest. f x ∷ rest) (combine f xs ys)

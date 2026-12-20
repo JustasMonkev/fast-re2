@@ -1,0 +1,34 @@
+-- Abstract model of DFA.joinsFailedTail. A state includes assertion context;
+-- the dead state is a non-accepting sink. EOF is a separate final test.
+from std.Bool use Bool, false, true, true≢false, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+reject-rest : (a b : Bool) → (a || b) ≡ false → b ≡ false
+reject-rest false b h = h
+reject-rest true b h = absurd (true≢false h)
+
+mod _ {State Symbol : Type 0}
+      (next : State → Symbol → State)
+      (hit : State → Symbol → Bool)
+      (eof : State → Bool) where
+
+  accepts : State → List Symbol → Bool
+  accepts q [] = eof q
+  accepts q (x ∷ xs) = hit q x || accepts (next q x) xs
+
+  advance : State → List Symbol → State
+  advance q [] = q
+  advance q (x ∷ xs) = advance (next q x) xs
+
+  -- Replaying a prefix of a failed continuation and reaching the new
+  -- search's state proves there is no later match to supersede its last end.
+  reuse : (old current : State) (gap rest : List Symbol) →
+    accepts old (gap ++ rest) ≡ false →
+    advance old gap ≡ current →
+    accepts current rest ≡ false
+  unfolding accepts advance
+  reuse old current [] rest miss same = rw (← same) miss
+  reuse old current (x ∷ xs) rest miss same =
+    reuse (next old x) current xs rest
+      (reject-rest (hit old x) (accepts (next old x) (xs ++ rest)) miss) same
