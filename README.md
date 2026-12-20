@@ -78,13 +78,13 @@ The engine loads the same packed Unicode ranges on every Node.js version. It dec
 as needed, rather than reconstructing them by testing the host's Unicode properties.
 
 The linear-time guarantee applies to one search with a fixed pattern. `replace()`, `split()`, global
-`match()`, `matchAll()` and `exec()` loops search once for every match. Global `match()`, global
-`replace()` and `split()` can skip a suffix the DFA has already ruled out on the same string.
-For example, with `a.*[0-9]|a` on `'a'.repeat(n)`, the first search checks for a digit and later
-searches can reuse that work. This does not guarantee linear time for the whole loop:
-`a(?:aa)*b|a` on the same input can still take quadratic time because consecutive searches
-reach different states at the same position. If both the pattern and a
-long text come from users, use `test()`, `search()` or a single `exec()`, or limit the length of the text.
+`match()`, `matchAll()`, `exec()` and `test()` loops search once for every match. On strings, they
+can skip a suffix the DFA has already ruled out across up to eight recent states. For example, with
+`a.*[0-9]|a` or `a(?:aa)*b|a` on `'a'.repeat(n)`, the first searches rule out the suffix and later
+searches reuse that work. This does not guarantee linear time for every loop: patterns that visit
+more than eight distinct non-joining states across consecutive searches (such as `a(?:a{9})*b|a`)
+can still take quadratic time. If both the pattern and a long text come from users, use `test()`,
+`search()` or a single `exec()`, or limit the length of the text.
 
 ### Generated code
 

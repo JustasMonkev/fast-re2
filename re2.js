@@ -1000,6 +1000,7 @@ class RE2Object {
       setExecRegExp: (re, value) => {
         re.#execRegExp = value;
       },
+      getExecFn: (re) => re.#execFn,
       setExecFn: (re, value) => {
         re.#execFn = value;
       },
@@ -1031,6 +1032,8 @@ class RE2Object {
         if (typeof value !== 'number') this.#lastIndex = current;
         else if (value > 0) this.#lastIndex = value > MAX_LAST_INDEX ? MAX_LAST_INDEX : value | 0;
         else this.#lastIndex = 0;
+        const shared = this.#shared;
+        if (shared !== null && shared.tail !== null) shared.tailText = shared.tail = null;
       } catch {
         throw new TypeError('Cannot set lastIndex of an invalid RE2 object.');
       }
@@ -1185,6 +1188,8 @@ class RE2Object {
       stringReplace: null,
       replaceTemplate: null,
       keptSubject: null,
+      tailText: null,
+      tail: null,
     });
   }
 
@@ -1196,7 +1201,11 @@ class RE2Object {
 
   #resetLastIndex() {
     this.#lastIndex = 0;
-    if (this.#shared && !this.#shared.matcher) this.#shared.keptSubject = null;
+    const shared = this.#shared;
+    if (shared !== null) {
+      if (!shared.matcher) shared.keptSubject = null;
+      if (shared.tail !== null) shared.tailText = shared.tail = null;
+    }
   }
 
   // Each public method tries the fast paths installed for it first. Reading a private field also
