@@ -1184,6 +1184,8 @@ class RE2Object {
       bufferReplace: null,
       stringReplace: null,
       replaceTemplate: null,
+      lastReplaceTemplate: null,
+      compiledTemplates: 0,
       keptSubject: null,
     });
   }
