@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import RE2 from '../re2.js';
 
@@ -32,6 +34,10 @@ test('global exec, test and matchAll reuse failed continuations on strings', () 
     matchAllCount++;
   }
   assert.equal(matchAllCount, text.length);
+  // Zero-length matches advance lastIndex in matchAll without discarding the generator-local tail.
+  let emptyCount = 0;
+  for (const _ of text.matchAll(new RE2('a.*[0-9]|', 'g'))) emptyCount++;
+  assert.equal(emptyCount, text.length + 1);
   const { user, system } = process.cpuUsage(start);
   assert.ok(user + system < 500_000, `took ${(user + system) / 1000} ms of CPU time`);
   // Switching to a different string or adding a matching tail must never reuse stale checkpoints.
@@ -39,6 +45,68 @@ test('global exec, test and matchAll reuse failed continuations on strings', () 
   re.lastIndex = 0;
   assert.equal(re.test(text + '7'), true);
   assert.equal([...(text + '7').matchAll(capRe)][0][0], text + '7');
+});
+
+test('non-DFA global patterns skip tail caching and manual lastIndex resets release cached strings', () => {
+  const prefix = Buffer.alloc(500_000, 120).toString('latin1');
+  const first = prefix + 'a';
+  const second = prefix + 'b';
+  first.indexOf('?');
+  second.indexOf('?');
+  const start = process.cpuUsage();
+  for (const pattern of ['x', '[xy]']) {
+    const re = new RE2(pattern, 'g');
+    for (let i = 0; i < 8000; i++) assert.equal(re.test(i & 1 ? first : second), true);
+  }
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 100_000, `took ${(user + system) / 1000} ms of CPU time`);
+
+  const script = `
+    const RE2 = require('./re2.js');
+    const measure = (fn) => {
+      global.gc();
+      global.gc();
+      const before = process.memoryUsage().heapUsed;
+      const keep = fn();
+      global.gc();
+      global.gc();
+      return [process.memoryUsage().heapUsed - before, keep.length];
+    };
+    const [afterReset] = measure(() => {
+      const list = [];
+      for (let i = 0; i < 20; i++) {
+        const re = new RE2('a.*[0-9]|a', 'g');
+        re.exec(Buffer.alloc(1_000_000, 97).toString('latin1'));
+        re.lastIndex = 0;
+        list.push(re);
+      }
+      return list;
+    });
+    const [literalNoReset] = measure(() => {
+      const list = [];
+      for (let i = 0; i < 20; i++) {
+        const re = new RE2('a', 'g');
+        re.test(Buffer.alloc(1_000_000, 97).toString('latin1'));
+        list.push(re);
+      }
+      return list;
+    });
+    console.log(JSON.stringify({ afterReset, literalNoReset }));
+  `;
+  const { afterReset, literalNoReset } = JSON.parse(
+    execFileSync(process.execPath, ['--expose-gc', '-e', script], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      encoding: 'utf8',
+    }),
+  );
+  assert.ok(
+    afterReset < 8 << 20,
+    `retained ${(afterReset / (1 << 20)).toFixed(2)} MiB after reset`,
+  );
+  assert.ok(
+    literalNoReset < 8 << 20,
+    `retained ${(literalNoReset / (1 << 20)).toFixed(2)} MiB for literal`,
+  );
 });
 
 test('global searches reuse multi-state periodic failed continuations', () => {
