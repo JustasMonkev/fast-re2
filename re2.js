@@ -331,16 +331,24 @@ function scanSimplePattern(pattern, flags) {
     const c = pattern.charCodeAt(i);
     if (c < 32 || c >= 127) return null;
     if (!IS_SYNTAX_CHAR[c]) {
-      if (isAsciiLetter(c)) shape.hasLetter = true;
-      i++;
+      // Copy a literal span once. Under /i, letters can't be part of a
+      // case-sensitive search needle, so split the span at those boundaries.
+      const start = i++,
+        folded = ignoreCase && isAsciiLetter(c);
+      while (i < n) {
+        const d = pattern.charCodeAt(i);
+        if (d < 32 || d >= 127 || IS_SYNTAX_CHAR[d] || (ignoreCase && isAsciiLetter(d) !== folded))
+          break;
+        i++;
+      }
+      if (folded) shape.hasLetter = true;
       lastAtom = AFTER_ATOM;
       afterQuantifier = false;
       if (!depth && !shape.topLevelAlternation) {
-        const next = pattern.charCodeAt(i);
-        // Not required when * ? or { follows, and not as written when its case is ignored.
-        if (next !== 42 && next !== 63 && next !== 123 && (!ignoreCase || !isAsciiLetter(c)))
-          run += String.fromCharCode(c);
-        else {
+        const next = pattern.charCodeAt(i),
+          optional = next === 42 || next === 63 || next === 123;
+        if (!folded) run += pattern.slice(start, optional ? i - 1 : i);
+        if (optional || folded) {
           if (run.length > longestRun.length) longestRun = run;
           run = '';
         }
@@ -1535,6 +1543,7 @@ function loadSetClass() {
   if (!cachedSetClass) {
     cachedSetClass = loadOwnModule(() => require('./lib/engine.js'), 'defineSet').defineSet(
       {
+        IS_SYNTAX_CHAR,
         isRE2,
         flagsOf,
         sourceOf,

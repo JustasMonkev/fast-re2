@@ -115,6 +115,21 @@ test('answers stay the same while a pattern is used more and more', () => {
   });
 });
 
+test('literal filters stop at optional characters and respect case folding', () => {
+  const patterns = ['ABC?def', 'abC*DE', 'fooX+bar', 'KeY42/Path', 'Ab\\.cd', 'bc[de]FG'];
+  const texts = ['abdef', 'ABCDE', 'fooXXBAR', 'Key42/path', 'aB.Cd', 'bcDFg', 'abc'];
+  const set = new RE2.Set(patterns, 'i');
+  const native = patterns.map((p) => new RegExp(p, 'iu'));
+  for (const text of texts) {
+    const expected = native.flatMap((re, i) => (re.test(text) ? [i] : []));
+    assert.deepEqual(set.match(text), expected);
+    for (const [i, pattern] of patterns.entries())
+      assert.equal(new RE2(pattern, 'i').test(text), expected.includes(i));
+  }
+  assert.equal(new RE2('abC{0,2}def').test('abdef'), true);
+  assert.equal(new RE2('12Ab34\\d', 'i').test('12aB347'), true);
+});
+
 test('a Pattern that parses its own source knows its groups', () => {
   const pattern = new Pattern('(a)(?P<name>b)c', { ignoreCase: false });
   assert.equal(pattern.groupCount, 2);
