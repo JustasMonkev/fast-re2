@@ -47,6 +47,17 @@ test('repeated binary and scx Unicode properties avoid textual expansion blowup'
   );
   assert.equal(re.test('a'), true);
   assert.equal(re.test(' '), false);
+  // Normal binary/scx properties keep expanded RE2 range internalSource for node-re2 compatibility.
+  assert.equal(new RE2('\\p{ASCII}').internalSource, '[\\x{0}-\\x{7F}]');
+  assert.equal(new RE2('\\P{ASCII}').internalSource, '[^\\x{0}-\\x{7F}]');
+  assert.ok(new RE2('\\p{Emoji}').internalSource.startsWith('[\\x{'));
+  assert.ok(new RE2('\\p{scx=Latn}').internalSource.startsWith('[\\x{'));
+  // Even sequences just under the program size limit stay bounded in internalSource.
+  const manySeq = new RE2('\\p{ID_Continue}'.repeat(300));
+  assert.ok(
+    manySeq.internalSource.length <= 65_536,
+    `internalSource expanded to ${manySeq.internalSource.length} chars`,
+  );
 
   // Repeated outside a class must still enforce the program size limit quickly without blowing up
   // (including short-alias sequences whose compact pattern stays below SIZE_CHECK_LENGTH).
@@ -66,11 +77,15 @@ test('repeated binary and scx Unicode properties avoid textual expansion blowup'
 });
 
 test('character classes with POSIX brackets or leading ] keep Unicode property semantics', () => {
-  assert.equal(new RE2('[[:alpha:]\\P{ASCII}]').test('é'), true);
-  assert.equal(new RE2('[[:alpha:]\\P{ASCII}]').test('1'), false);
-  assert.equal(new RE2('[]\\P{ASCII}]').test('é'), true);
-  assert.equal(new RE2('[]\\P{ASCII}]').test(']'), true);
-  assert.equal(new RE2('[]\\P{ASCII}]').test('a'), false);
+  const posixClass = new RE2('[[:alpha:]\\P{ASCII}]');
+  assert.equal(posixClass.test('é'), true);
+  assert.equal(posixClass.test('1'), false);
+  assert.equal(posixClass.internalSource, '[[:alpha:]\\x{80}-\\x{10FFFF}]');
+  const leadingClose = new RE2('[]\\P{ASCII}]');
+  assert.equal(leadingClose.test('é'), true);
+  assert.equal(leadingClose.test(']'), true);
+  assert.equal(leadingClose.test('a'), false);
+  assert.equal(leadingClose.internalSource, '[]\\x{80}-\\x{10FFFF}]');
   assert.equal(new RE2('[^]\\p{ASCII}]').test('é'), true);
   assert.equal(new RE2('[^]\\p{ASCII}]').test(']'), false);
   assert.equal(new RE2('[[:digit:]\\p{Emoji_Presentation}]').test('🚀'), true);

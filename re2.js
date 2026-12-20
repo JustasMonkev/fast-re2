@@ -1069,7 +1069,9 @@ class RE2Object {
     this.#ast = ast;
     this.#groupCount = groupCount;
     this.#groupNames = names ?? [];
-    this.internalSource = fromString ? internal : parse.printablePattern(internal);
+    this.internalSource = parse.expandInternalSource(
+      fromString ? internal : parse.printablePattern(internal),
+    );
   }
 
   constructor(pattern, flagsArg, hasFlagsArg) {
