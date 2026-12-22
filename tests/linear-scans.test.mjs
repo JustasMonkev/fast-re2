@@ -369,3 +369,42 @@ test('long flat patterns fall back without generating a huge scanner', () => {
   assert.equal(re.test(literal), true);
   assert.equal(re.test(literal + 'b'), false);
 });
+
+test('Unicode class repetitions on Buffers avoid byte-level DFA thrashing', () => {
+  const punct = '-«.»'.repeat(200);
+  const punctBuf = Buffer.from(`é x${punct}yz`);
+  const punctRe = new RE2('x(\\p{P}{595,})y?', 'd');
+  const letters = 'aéЖ日'.repeat(60);
+  const lettersBuf = Buffer.from(`012 ${letters} 9`);
+  const lettersRe = new RE2('(\\p{L}{200,})');
+  const alnum = 'aé0५'.repeat(35);
+  const alnumBuf = Buffer.from(`---${alnum}---`);
+  const alnumRe = new RE2('(?:\\p{L}|\\p{N}){100,}', 'g');
+
+  const start = process.cpuUsage();
+  for (let i = 0; i < 50; i++) {
+    const m1 = punctRe.exec(punctBuf);
+    assert.equal(m1.index, 3);
+    assert.equal(m1[1].toString(), punct);
+    assert.deepEqual(m1.indices[0], [3, 3 + Buffer.byteLength(`x${punct}y`)]);
+    const m2 = lettersRe.exec(lettersBuf);
+    assert.equal(m2.index, 4);
+    assert.equal(m2[1].toString(), letters);
+    assert.equal(lettersRe.test(lettersBuf), true);
+    alnumRe.lastIndex = 0;
+    const m3 = alnumRe.exec(new Uint8Array(alnumBuf));
+    assert.equal(m3.index, 3);
+    assert.equal(m3[0].toString(), alnum);
+  }
+  const { user, system } = process.cpuUsage(start);
+  // Matching these as bytes took about 25 s of CPU time, so a wide budget still catches it.
+  assert.ok(user + system < 2_000_000, `took ${(user + system) / 1000} ms of CPU time`);
+
+  // Non-ASCII Buffer test/search must still avoid materializing a Latin-1 copy.
+  const large = Buffer.alloc(1 << 20, 0x20);
+  large.write('Žalias', 1024);
+  large.latin1Slice = () => assert.fail('should not materialize a copy of the input');
+  const word = new RE2('\\p{Lu}\\p{Ll}+');
+  assert.equal(word.test(large), true);
+  assert.equal(word.search(large), 1024);
+});

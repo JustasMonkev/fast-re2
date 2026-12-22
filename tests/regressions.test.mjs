@@ -959,3 +959,133 @@ test('a native RegExp that could not be built does not hide a match', () => {
   assert.equal(failures > 0, true);
   assert.deepEqual(re.split(text), pieces);
 });
+
+// Small patterns match Buffers as bytes and large ones decode UTF-8 in the engine. Both have to agree,
+// so every check runs once in each mode.
+for (const forced of ['0', '1'])
+  test(`UTF-8 Buffer matching handles invalid, overlong, truncated, and mid-character boundaries (FAST_RE2_UTF8=${forced})`, () => {
+    process.env.FAST_RE2_UTF8 = forced;
+    try {
+      // Invalid single bytes and truncated sequences fail classes, while unanchored search continues past them.
+      for (const bad of [
+        [0x80],
+        [0xff],
+        [0xc0, 0x80],
+        [0xc1, 0xbf],
+        [0xc2],
+        [0xe2, 0x82],
+        [0xf0, 0x9f, 0x98],
+        [0xf5, 0x80, 0x80, 0x80],
+      ]) {
+        const buf = Buffer.from(bad);
+        assert.equal(new RE2('.').exec(buf), null);
+        assert.equal(new RE2('\\p{L}').exec(buf), null);
+        const tail = Buffer.from([...bad, ...Buffer.from('Ža')]);
+        const match = new RE2('(\\p{Lu}\\p{Ll}+)').exec(tail);
+        assert.equal(match.index, bad.length);
+        assert.equal(match[1].toString(), 'Ža');
+      }
+
+      // Truncated skippable lead bytes immediately before a valid match must not swallow the match.
+      const word = new RE2('\\p{Lu}\\p{Ll}+');
+      assert.equal(word.test(Buffer.from('日本語')), false); // warms skip table
+      for (const bytes of [
+        [0xe6, ...Buffer.from('Ža')],
+        [0xe6, 0x97, ...Buffer.from('Ža')],
+        [0xf1, 0x80, ...Buffer.from('Ža')],
+        [0x80, 0xbf, ...Buffer.from('Ža')],
+      ]) {
+        const buf = Buffer.from(bytes);
+        assert.equal(word.test(buf), true);
+        const match = word.exec(buf);
+        assert.equal(match[0].toString(), 'Ža');
+      }
+
+      // Trailing stray continuation byte after valid multi-byte characters stays separate forward & backward.
+      for (const seq of [
+        [0xc3, 0xa9, 0x80],
+        [0xe2, 0x82, 0xac, 0x80],
+        [0xf0, 0x9f, 0x98, 0x80, 0x80],
+      ]) {
+        const buf = Buffer.from(seq);
+        const match = new RE2('(.+)').exec(buf);
+        assert.equal(match.index, 0);
+        assert.equal(match[0].length, seq.length - 1);
+      }
+
+      // Wide [0x80..0x10FFFF] classes match RE2's wide UTF-8 sequences; narrower classes reject them.
+      for (const wide of [
+        [0xe0, 0x80, 0x80],
+        [0xf0, 0x80, 0x80, 0x80],
+        [0xf4, 0x90, 0x80, 0x80],
+      ]) {
+        const buf = Buffer.from(wide);
+        assert.equal(new RE2('.').exec(buf)[0].length, wide.length);
+        assert.equal(new RE2('[^a]').exec(buf)[0].length, wide.length);
+        assert.equal(new RE2('[\\x{80}-\\x{10ffff}]').exec(buf)[0].length, wide.length);
+        assert.equal(new RE2('[\\x{00}-\\x{10fffe}]').exec(buf), null);
+        assert.equal(new RE2('[\\x{81}-\\x{10ffff}]').exec(buf), null);
+        assert.equal(new RE2('\\p{L}').exec(buf), null);
+      }
+
+      // Encoded surrogates match surrogate ranges and explicit escapes, not Unicode letter classes.
+      const surrogate = Buffer.from([0xed, 0xa0, 0x80]);
+      assert.equal(new RE2('\\x{d800}').exec(surrogate)[0].length, 3);
+      assert.equal(new RE2('[\\x{d800}-\\x{dfff}]').exec(surrogate)[0].length, 3);
+      assert.equal(new RE2('\\p{L}').exec(surrogate), null);
+
+      // Mid-character lastIndex on a Buffer skips the orphan tail byte and finds the next valid char.
+      const pair = Buffer.from('é€😀');
+      const g = new RE2('(\\p{L}|\\p{S})', 'gd');
+      g.lastIndex = 1;
+      const hit = g.exec(pair);
+      assert.equal(hit.index, 2);
+      assert.equal(hit[1].toString(), '€');
+      assert.deepEqual(
+        [...hit.indices],
+        [
+          [2, 5],
+          [2, 5],
+        ],
+      );
+      const y = new RE2('\\p{L}', 'y');
+      y.lastIndex = 1;
+      assert.equal(y.exec(pair), null);
+      assert.equal(y.lastIndex, 0);
+
+      // Assertions, multiline, captures, replace, split, and non-Buffer binary views.
+      const lines = Buffer.from('aé\n€😀\nÜber');
+      assert.deepEqual(
+        new RE2('^([^\\n]+)$', 'gm').match(lines).map((b) => b.toString()),
+        ['aé', '€😀', 'Über'],
+      );
+      assert.equal(
+        new RE2('(\\p{Lu}\\p{Ll}+)').replace(lines, '[$1]').toString(),
+        'aé\n€😀\n[Über]',
+      );
+      assert.deepEqual(
+        new RE2('\\n')
+          .split(new DataView(lines.buffer, lines.byteOffset, lines.byteLength))
+          .map((b) => b.toString()),
+        ['aé', '€😀', 'Über'],
+      );
+    } finally {
+      delete process.env.FAST_RE2_UTF8;
+    }
+  });
+
+test('a repeat of what can be empty goes on after a character at the limit of the search', () => {
+  process.env.FAST_RE2_UTF8 = '1';
+  try {
+    // The end of such a match is looked for in the next 256 bytes first, then in more. The limit must
+    // not make the first bytes of a character count as invalid.
+    for (const char of ['é', '日', '😀'])
+      for (const start of ['', 'a', 'aa', 'aaa']) {
+        const text = Buffer.from(start + char.repeat(700));
+        const match = new RE2('(?:.?){3,}').exec(Buffer.concat([text, Buffer.from('\n')]));
+        assert.deepEqual([match.index, match[0].length], [0, text.length], start + char);
+      }
+  } finally {
+    delete process.env.FAST_RE2_UTF8;
+  }
+});
