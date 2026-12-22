@@ -79,3 +79,43 @@ test('FAST_RE2_CODEGEN=0 never evaluates a string', () => {
     construct() { throw new Error('generated code'); } });`;
   assert.equal(run(trap + WORK, { env: { FAST_RE2_CODEGEN: '0' } }), WORK_RESULT);
 });
+
+test('the first answers of a process need no more than the parser', () => {
+  const [first, isLoadedAtFirst, later, isLoadedLater] = JSON.parse(
+    run(`
+      const RE2 = require('./re2.js');
+      const texts = ['12-ab', 'x 12-ab', '', '\\ud83d-é9'];
+      const patterns = [['^(\\\\d+)-\\\\w+$'], ['é\\\\d|^$', 'i'], ['\\\\p{So}|[^\\\\s\\\\S]'], ['\\\\Bb$']];
+      const list = patterns.map(([source, flags]) => new RE2(source, flags));
+      const answers = () => list.map((re) => texts.map((text) => Number(re.test(text))).join(''));
+      const isLoaded = () => Object.keys(require.cache).some((file) => file.endsWith('fast.js'));
+      const first = [answers(), isLoaded()];
+      for (let i = 0; i < 20; i++) answers();
+      console.log(JSON.stringify([...first, answers(), isLoaded()]));`),
+  );
+  assert.deepEqual(first, ['1000', '0011', '0001', '1100']);
+  assert.equal(isLoadedAtFirst, false);
+  assert.deepEqual(later, first);
+  assert.equal(isLoadedLater, true);
+});
+
+test('a file whose first load was stopped half-way is loaded again', () => {
+  // What a timeout of node:vm leaves behind: a module in the cache without its exports.
+  const setup = `
+    const RE2 = require('./re2.js');
+    const { Module } = require('node:module');
+    const leaveHalfLoaded = (file) => {
+      const id = require.resolve(file);
+      require.cache[id] = new Module(id);
+    };`;
+  const parser = `leaveHalfLoaded('./lib/parse.js');
+    console.log('a+b'.replace(new RE2('a', 'g'), 'x'), new RE2('a+b', 'g').exec('xaab')[0]);`;
+  assert.equal(run(setup + parser), 'x+b aab');
+  // The constructor needs the parser only, exec() needs fast.js, which takes its functions from it.
+  const fast = `leaveHalfLoaded('./lib/parse.js');
+    console.log(RE2.prototype.exec.call(new RE2('a+b', 'g'), 'xaab')[0]);`;
+  assert.equal(run(setup + fast), 'aab');
+  const tables = `leaveHalfLoaded('./lib/tables.js');
+    console.log(new RE2('é+x', 'i').test('aÉx') ? 'yes' : 'no');`;
+  assert.equal(run(setup + tables), 'yes');
+});

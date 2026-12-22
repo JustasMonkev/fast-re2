@@ -52,6 +52,13 @@ test('a set with large states does not build them again in every call', () => {
   assert.deepEqual(set.match('a'.repeat(901) + '3'), [3]);
 });
 
+test('the source of a set escapes a slash that is only inside a class', () => {
+  const set = new RE2.Set(['a[/]', 'b/', '[/]c/']);
+  assert.deepEqual(set.sources, ['a[\\/]', 'b\\/', '[\\/]c\\/']);
+  assert.equal(set.source, new RE2('a[/]|b/|[/]c/').source);
+  assert.deepEqual(set.match('a/c/'), [0, 2]);
+});
+
 test('sets share beginnings without mixing up the patterns', () => {
   const patterns = [
     'ab',
@@ -252,6 +259,25 @@ test('patterns nested as deep as allowed do not overflow the stack', () => {
   assert.equal(new RE2(words(80).join('|') + '|b').exec('cb').index, 1);
   assert.throws(() => new RE2(words(2000).join('|')), tooDeep);
   assert.deepEqual(new RE2.Set(words(300)).match('baaa'), [0, 1, 2]);
+});
+
+test('patterns nested far too deeply are refused with a SyntaxError', () => {
+  const nested = '(?:'.repeat(20_000) + 'a' + 'b)?'.repeat(20_000);
+  const tooDeep = { name: 'SyntaxError', message: 'pattern nests too deeply' };
+  assert.throws(() => new RE2(nested), tooDeep);
+  // The check of nested counts goes through the whole group.
+  assert.throws(() => new RE2(`(?:${nested}){2}`), tooDeep);
+  assert.throws(() => new RE2('(?:(?:a{20}){20}){20}'), /invalid repetition size: \{20\}$/);
+});
+
+test('a class with more ranges than a call can take arguments is merged into another', () => {
+  let members = '';
+  for (let i = 0; i < 80_000; i++) members += String.fromCodePoint(0x20000 + 2 * i);
+  const re = new RE2(`[${members}]|x`);
+  assert.deepEqual(
+    ['x', '\u{20002}', '\u{20003}'].map((s) => re.test(s)),
+    [true, true, false],
+  );
 });
 
 test('counted repetitions do not nest', () => {
@@ -484,7 +510,21 @@ test('source escapes a slash in a class and internalSource keeps the m flag', ()
   assert.deepEqual(new RE2.Set([Buffer.from([0xed, 0xa0, 0x80])]).sources, ['\ufffd'.repeat(3)]);
 });
 
+test('internalSource shows a property behind a class with a range that ends at "["', () => {
+  // The range is --[ and no name of the form [:alpha:] follows, so the class ends at the first "]".
+  assert.equal(
+    new RE2('[--[:alpha:]\\p{ASCII_Hex_Digit}x').internalSource,
+    '[--[:alpha:][\\x{30}-\\x{39}\\x{41}-\\x{46}\\x{61}-\\x{66}]x',
+  );
+  assert.equal(
+    new RE2('[[:alpha:]\\p{ASCII_Hex_Digit}x]').internalSource,
+    '[[:alpha:]\\x{30}-\\x{39}\\x{41}-\\x{46}\\x{61}-\\x{66}x]',
+  );
+});
+
 test('bad escapes and classes throw', () => {
+  // Its lower 16 bits are those of "n".
+  assert.throws(() => new RE2('\\\u{1006e}'), /invalid escape sequence: \\\u{1006e}$/u);
   assert.throws(() => new RE2('\\é'), /invalid escape sequence: \\é/);
   assert.throws(() => new RE2('\\u'), /invalid escape sequence: \\u$/);
   new RE2('[^]a]');
@@ -493,7 +533,11 @@ test('bad escapes and classes throw', () => {
 });
 
 test('replace converts the replacer even when nothing matches', () => {
-  const bad = { toString: () => { throw new RangeError('no'); } };
+  const bad = {
+    toString: () => {
+      throw new RangeError('no');
+    },
+  };
   assert.throws(() => new RE2(']').replace('', bad), RangeError);
   assert.throws(() => new RE2('a', 'g').replace('b', Symbol()), TypeError);
 });
@@ -501,7 +545,14 @@ test('replace converts the replacer even when nothing matches', () => {
 test('a non-global exec from lastIndex reports indices like its index', () => {
   const re = new RE2('(a)(b)', 'd');
   re.lastIndex = 1;
-  assert.deepEqual([...re.exec('xab').indices], [[0, 2], [0, 1], [1, 2]]);
+  assert.deepEqual(
+    [...re.exec('xab').indices],
+    [
+      [0, 2],
+      [0, 1],
+      [1, 2],
+    ],
+  );
   const empty = new RE2('', 'd');
   empty.lastIndex = 2;
   assert.deepEqual([...empty.exec('cc').indices], [[0, 0]]);
@@ -515,7 +566,10 @@ test('matching from lastIndex inside a run that a guard skips', () => {
   }
   const re = new RE2('^s|\\s+$', 'g');
   re.lastIndex = 1;
-  assert.deepEqual([...'\t\n'.matchAll(re)].map((m) => m.index), [1]);
+  assert.deepEqual(
+    [...'\t\n'.matchAll(re)].map((m) => m.index),
+    [1],
+  );
 });
 
 test('native regular expressions keep the meaning of the pattern', () => {
@@ -532,7 +586,10 @@ test('native regular expressions keep the meaning of the pattern', () => {
 
 test('functions have the names and lengths of re2', () => {
   assert.equal(RE2.length, 0);
-  assert.deepEqual(['test', 'match', 'toString'].map((k) => RE2.Set.prototype[k].name), ['test', 'match', 'toString']);
+  assert.deepEqual(
+    ['test', 'match', 'toString'].map((k) => RE2.Set.prototype[k].name),
+    ['test', 'match', 'toString'],
+  );
   const d = Object.getOwnPropertyDescriptor(RE2.prototype, Symbol.matchAll);
   assert.deepEqual([d.value.name, d.value.length, d.enumerable], ['', 1, true]);
 });
@@ -558,7 +615,10 @@ test('a replacer that returns bytes which are not UTF-8 is called once per match
   const out = new RE2('\\d', 'g').replace('1a23', () => Buffer.from(bytes[calls++], 'hex'));
   assert.deepEqual([out, calls], ['\ufffda\u20ac', 3]);
   calls = 0;
-  assert.deepEqual([new RE2('(e\\d)').replace('e2', () => (++calls, Buffer.from('80', 'hex'))), calls], ['\ufffd', 1]);
+  assert.deepEqual(
+    [new RE2('(e\\d)').replace('e2', () => (++calls, Buffer.from('80', 'hex'))), calls],
+    ['\ufffd', 1],
+  );
 });
 
 test('a lazy loop does not stop inside a surrogate pair', () => {
@@ -688,10 +748,13 @@ test('an end-anchored repeated capture returns the last whole match or undefined
 test('matchAll ignores literal hits inside the leading word', () => {
   const text = 'foox foo '.repeat(40) + '\nfoo bar ';
   const hits = [...text.matchAll(new RE2('^(\\S+) (foo|bar) ', 'gm'))];
-  assert.deepEqual(hits.map((m) => [m.index, ...m]), [
-    [0, 'foox foo ', 'foox', 'foo'],
-    [text.indexOf('\n') + 1, 'foo bar ', 'foo', 'bar'],
-  ]);
+  assert.deepEqual(
+    hits.map((m) => [m.index, ...m]),
+    [
+      [0, 'foox foo ', 'foox', 'foo'],
+      [text.indexOf('\n') + 1, 'foo bar ', 'foo', 'bar'],
+    ],
+  );
 });
 
 test('a case-insensitive range that starts at k or s keeps its other letters', () => {
@@ -741,6 +804,160 @@ test('exec keeps a repeated group that can match nothing empty', () => {
     assert.deepEqual([...text.match(new RE2(source))], [expected], source);
     assert.deepEqual([...new RE2(source).exec(Buffer.from(text))].map(String), [expected], source);
   }
+});
+
+test('a word boundary at the start of a match in a long text sees the character before', () => {
+  const spaces = ' '.repeat(300);
+  const match = new RE2('\\b\\w{0,5}-foo').exec('abcdefgh-foo' + spaces);
+  assert.deepEqual([match.index, match[0]], [8, '-foo']);
+  assert.deepEqual(('xfooyfoo foo' + spaces).match(new RE2('\\b\\w*?foo', 'g')), ['xfoo', 'foo']);
+});
+
+test('test() repeats a group as a whole', () => {
+  const cases = [
+    ['^(\\d+)?-x$', '-x', true],
+    ['^v(\\d+)?\\.(\\d+)$', 'v.1', true],
+    ['^(a+)?$', '', true],
+    ['(\\d{2}){3}', '1234', false],
+    ['(\\d{2}){3}', '123456', true],
+    ['^([ab]{2})+$', 'abb', false],
+    ['^#([0-9a-f]{3}){1,2}$', '#abcd', false],
+    ['^#([0-9a-f]{3}){1,2}$', '#abcdef', true],
+  ];
+  for (const [source, text, expected] of cases) {
+    const re = new RE2(source);
+    // The way to answer changes after a few calls.
+    for (let i = 0; i < 20; i++) assert.equal(re.test(text), expected, `${source} on ${text}`);
+    assert.equal(re.exec(text) !== null, expected, `${source} on ${text}`);
+  }
+});
+
+test('the last round of a loop does not reset the groups in it, however often it ran', () => {
+  const cases = [
+    ['^(?:x(a+)*)+z', 'xaaxz', 'aa'],
+    ['^(?:(a+)*x)+$', 'aaxx', 'aa'],
+    ['^(?:x(a+)+|y)+$', 'xay', 'a'],
+  ];
+  for (const [source, text, group] of cases) {
+    const re = new RE2(source);
+    for (let i = 0; i < 20; i++) assert.equal(re.exec(text)[1], group, `${source} on ${text}`);
+  }
+});
+
+test('the newline after a match can begin the next one', () => {
+  const text = '\nGET\nGET\n\nGET\n' + '-'.repeat(300);
+  assert.deepEqual(text.match(new RE2('\\n+GET$', 'gm')), ['\nGET', '\nGET', '\n\nGET']);
+});
+
+test('a global search goes on inside of a run of characters outside of the BMP', () => {
+  const text = '😀😀a😀😀😀b😀';
+  const re = new RE2('😀{2,}[a-z]😀', 'g');
+  const all = ['😀😀a😀', '😀😀b😀'];
+  for (let i = 0; i < 20; i++) {
+    assert.deepEqual([...text.matchAll(re)].flat(), all);
+    assert.deepEqual([re.exec(text)[0], re.exec(text)[0], re.exec(text)], [...all, null]);
+  }
+});
+
+test('a pattern whose end can fail behind an optional rest of the line takes linear time', () => {
+  const re = new RE2('^(a+(?:a.*)?$)[bc]');
+  const text = 'a'.repeat(60_000);
+  re.exec(text);
+  inTime(100, () => assert.equal(re.exec(text), null));
+});
+
+test('patterns too large for the stack of a native RegExp still match', () => {
+  const loops = new RE2('x' + '[a-c]+[d-f]+'.repeat(1000));
+  const text = 'x' + 'ad'.repeat(1000);
+  for (const input of [text, text + 'ad'.repeat(100)]) {
+    assert.equal(loops.test(input), true);
+    assert.equal(loops.exec(input)[0].length, text.length);
+  }
+  assert.equal(loops.test(text.slice(0, -1)), false);
+
+  let members = '';
+  for (let i = 0; i < 90_000; i++) members += String.fromCodePoint(0x20000 + 2 * i);
+  const re = new RE2(`[${members}]a+b`);
+  assert.equal(re.test('\u{20002}aab'), true);
+  assert.equal(re.test('\u{20003}aab'), false);
+  assert.equal(re.exec('-\u{20002}aab').index, 1);
+});
+
+test('a replacement in a long text does not depend on the chunks that it is made in', () => {
+  // The chunks end at multiples of 65,536 divided by the length of the replacement.
+  for (const replacement of ['', '#', 'é', '--', '***', '1234', '12345', '日'])
+    for (const run of [1, 5, 70_000])
+      for (const offset of [-2, -1, 0]) {
+        const chunk = Math.floor(65_536 / Math.max(1, replacement.length));
+        const text = 'é'.repeat(chunk + offset) + '7'.repeat(run) + 'ab 12\n'.repeat(chunk / 3);
+        for (const source of ['\\d+', '\\d']) {
+          const expected = text.replace(new RegExp(source, 'g'), replacement);
+          assert.ok(text.replace(new RE2(source, 'g'), replacement) === expected);
+          const wide = `${text}日1`;
+          assert.ok(
+            wide.replace(new RE2(source, 'g'), replacement) === `${expected}日${replacement}`,
+          );
+        }
+      }
+});
+
+test('a named group keeps its name behind an escaped parenthesis and a slash', () => {
+  const source = '\\(?<a/(?<n>x)';
+  const re = new RE2(source, 'g');
+  assert.equal(re.source, '\\(?<a\\/(?<n>x)');
+  assert.equal(re.internalSource, '\\(?<a\\/(?P<n>x)');
+  // The flag g keeps the pattern from a native RegExp.
+  const match = re.exec('-(<a/x');
+  assert.deepEqual([match.index, ...match, match.groups.n], [1, '(<a/x', 'x', 'x']);
+  assert.equal(new RE2(source).search('-<a/x'), 1);
+});
+
+test('the constructor refuses a group name that RE2 does not take', () => {
+  for (const name of ['$', '$a', 'a$', 'a$b'])
+    assert.throws(() => new RE2(`(?<${name}>x)y`), {
+      name: 'SyntaxError',
+      message: `invalid named capture group: (?P<${name}>`,
+    });
+});
+
+test('a search between delimiters finds a literal that contains the delimiter', () => {
+  const rest = '.'.repeat(300);
+  for (const [source, text, index] of [
+    ['aa[^-]*error-S[^-]*-', 'error-Saaerror-S -', 7],
+    ['abc[^/]*errork/[^/]*/', 'errork/abcerrork/ /', 7],
+    ['(a)[^-]*error-S[^-]*-', 'error-Serror-Saerror-S -', 14],
+  ]) {
+    for (const input of [text + rest, Buffer.from(text + rest)]) {
+      assert.equal(new RE2(source).exec(input).index, index, source);
+      assert.equal(new RE2(source).search(input), index, source);
+    }
+    assert.equal(
+      (text + rest).replace(new RE2(source, 'g'), '#'),
+      `${text.slice(0, index)}#${rest}`,
+    );
+  }
+});
+
+test('a native RegExp that could not be built does not hide a match', () => {
+  const text = 'zzzzzzz://a0Zaa.-a--Z://x' + ' .'.repeat(200);
+  const pieces = ['', '', ' .'.repeat(200)];
+  const pattern = '[a-zA-Z0-9_.-]{7,}://[^"]?';
+  assert.deepEqual(new RE2(pattern, 'g').split(text), pieces);
+  // V8 throws when the stack is nearly full. Here only the sticky RegExp fails, only once.
+  const re = new RE2(pattern, 'g');
+  const NativeRegExp = globalThis.RegExp;
+  let failures = 0;
+  globalThis.RegExp = function (source, flags) {
+    if (flags?.includes('y') && failures++ === 0) throw new RangeError('stack overflow');
+    return new NativeRegExp(source, flags);
+  };
+  try {
+    re.split(text);
+  } finally {
+    globalThis.RegExp = NativeRegExp;
+  }
+  assert.equal(failures > 0, true);
+  assert.deepEqual(re.split(text), pieces);
 });
 
 // Small patterns match Buffers as bytes and large ones decode UTF-8 in the engine. Both have to agree,
@@ -856,3 +1073,19 @@ for (const forced of ['0', '1'])
       delete process.env.FAST_RE2_UTF8;
     }
   });
+
+test('a repeat of what can be empty goes on after a character at the limit of the search', () => {
+  process.env.FAST_RE2_UTF8 = '1';
+  try {
+    // The end of such a match is looked for in the next 256 bytes first, then in more. The limit must
+    // not make the first bytes of a character count as invalid.
+    for (const char of ['é', '日', '😀'])
+      for (const start of ['', 'a', 'aa', 'aaa']) {
+        const text = Buffer.from(start + char.repeat(700));
+        const match = new RE2('(?:.?){3,}').exec(Buffer.concat([text, Buffer.from('\n')]));
+        assert.deepEqual([match.index, match[0].length], [0, text.length], start + char);
+      }
+  } finally {
+    delete process.env.FAST_RE2_UTF8;
+  }
+});
