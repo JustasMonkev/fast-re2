@@ -93,6 +93,21 @@ test('repeated binary and scx Unicode properties avoid textual expansion blowup'
   assert.deepEqual(set.match('a'), [0, 1]);
 });
 
+test('the time to compile a pattern grows with its length only', () => {
+  assert.equal(new RE2('[[:alpha:]]\\p{Lu}').test('aA'), true); // loads what is loaded once
+  const n = 60_000;
+  const start = process.cpuUsage();
+  // A "[:" without a ":]" in the same class or in one of many.
+  assert.equal(new RE2(`[${'[:'.repeat(n)}a]`).test(':'), true);
+  assert.equal(new RE2('[[:a]?'.repeat(n / 3)).test(''), true);
+  assert.equal(new RE2(`[${'[:'.repeat(n)}a]\\p{Alphabetic}`).test(':b'), true);
+  assert.throws(() => new RE2('\\p{'.repeat(n)), /invalid character class range/);
+  assert.throws(() => new RE2('(?:'.repeat(n) + 'a' + 'b)'.repeat(n)), /nests too deeply/);
+  assert.throws(() => new RE2('(?:'.repeat(n) + 'a.' + '|b.)'.repeat(n)), /nests too deeply/);
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 1_500_000, `took ${(user + system) / 1000} ms of CPU time`);
+});
+
 test('character classes with POSIX brackets or leading ] keep Unicode property semantics', () => {
   const posixClass = new RE2('[[:alpha:]\\P{ASCII}]');
   assert.equal(posixClass.test('é'), true);

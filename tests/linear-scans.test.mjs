@@ -47,6 +47,31 @@ test('global exec, test and matchAll reuse failed continuations on strings', () 
   assert.equal([...(text + '7').matchAll(capRe)][0][0], text + '7');
 });
 
+test('a loop that steps over empty matches reuses failed continuations', () => {
+  const text = 'a'.repeat(32_000);
+  const start = process.cpuUsage();
+  for (const source of ['a.*[0-9]|', 'a(?:aa)*b|']) {
+    const re = new RE2(source, 'g');
+    let count = 0;
+    for (let match; (match = re.exec(text)); count++)
+      if (match.index === re.lastIndex) re.lastIndex++;
+    assert.equal(count, text.length + 1);
+    // What is known about one text must not be used for another, nor after going back.
+    const other = `${text}ab7`;
+    re.lastIndex = text.length - 5;
+    re.exec(text);
+    for (const lastIndex of [text.length - 4, 2]) {
+      re.lastIndex = lastIndex;
+      assert.equal(
+        re.exec(other)[0],
+        other.slice(lastIndex, source === 'a.*[0-9]|' ? undefined : -1),
+      );
+    }
+  }
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 500_000, `took ${(user + system) / 1000} ms of CPU time`);
+});
+
 test('non-DFA global patterns skip tail caching and manual lastIndex resets release cached strings', () => {
   const prefix = Buffer.alloc(500_000, 120).toString('latin1');
   const first = prefix + 'a';
