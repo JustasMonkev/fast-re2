@@ -57,6 +57,15 @@ test('lastIndex behind the first half of a surrogate pair', () => {
     ['😁', 4],
     [undefined, 0],
   ]);
+
+  // An interior start changes the cached position for subsequent calls on the same input.
+  for (const start of [1, 3]) {
+    const inside = new RE2('.', 'g');
+    inside.lastIndex = start;
+    if (start === 1) assert.equal(inside.exec('😀😁')[0], '😁');
+    assert.equal(inside.exec('😀😁'), null);
+    assert.equal(inside.lastIndex, 0);
+  }
 });
 
 // Every stage of the engine has to agree, so the same call is made until all of them were used.

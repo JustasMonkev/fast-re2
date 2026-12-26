@@ -18,7 +18,6 @@ test('import, named import and require give the same class', () => {
   assert.equal(named, RE2);
   assert.equal(require('../re2.js'), RE2);
   assert.equal(require('../re2.js').RE2, RE2);
-  assert.equal(RE2.RE2, RE2);
 });
 
 test('the package can be loaded by its own name, package.json included', () => {
@@ -75,9 +74,18 @@ test('works with generated code, without it, and where node forbids it', () => {
 });
 
 test('FAST_RE2_CODEGEN=0 never evaluates a string', () => {
-  const trap = `globalThis.Function = new Proxy(Function, {
-    construct() { throw new Error('generated code'); } });`;
-  assert.equal(run(trap + WORK, { env: { FAST_RE2_CODEGEN: '0' } }), WORK_RESULT);
+  const check = `
+    let attempts = 0;
+    globalThis.Function = new Proxy(Function, {
+      construct() { attempts++; throw new Error('generated code'); }
+    });
+    ${WORK}
+    // The engine catches the trap's error and falls back, so check the count after the work.
+    const assert = require('node:assert/strict');
+    if (process.env.FAST_RE2_CODEGEN === '1') assert.ok(attempts > 0);
+    else assert.equal(attempts, 0);`;
+  assert.equal(run(check, { env: { FAST_RE2_CODEGEN: '1' } }), WORK_RESULT);
+  assert.equal(run(check, { env: { FAST_RE2_CODEGEN: '0' } }), WORK_RESULT);
 });
 
 test('the first answers of a process need no more than the parser', () => {
@@ -118,4 +126,14 @@ test('a file whose first load was stopped half-way is loaded again', () => {
   const tables = `leaveHalfLoaded('./lib/tables.js');
     console.log(new RE2('é+x', 'i').test('aÉx') ? 'yes' : 'no');`;
   assert.equal(run(setup + tables), 'yes');
+  const set = `leaveHalfLoaded('./lib/parse.js');
+    console.log(new RE2.Set(['a+b']).match('aab').join());`;
+  assert.equal(run(setup + set), '0');
+  const chain = `
+    const root = require('node:path').dirname(require.resolve('./re2.js'));
+    const ids = [root + '-sibling/in-progress.js', root + '/tests/in-progress.js'];
+    const pending = ids.map(id => require.cache[id] = new Module(id));
+    for (const name of ['parse', 'fast', 'engine']) leaveHalfLoaded('./lib/' + name + '.js');
+    console.log(RE2.Set(['a+b']).test('aab'), ids.every((id, i) => require.cache[id] === pending[i]));`;
+  assert.equal(run(setup + chain), 'true true');
 });

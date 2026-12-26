@@ -1,4 +1,3 @@
-// One test for each bug that was found after the first version, most of them by people trying to break it.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
@@ -162,7 +161,7 @@ test('Buffers give the same matches as strings, also between two matches', () =>
   ];
   const lines = ['ab abc', 'aab', '', 'bbb abcd ab', 'a-b', 'x'];
   for (const size of [1, 8, 60]) {
-    const text = Array.from({ length: size * 6 }, (_, i) => lines[(i * i) % 6]).join('\n');
+    const text = Array(size).fill(lines.join('\n')).join('\n');
     const bytes = Buffer.from(text);
     for (const pattern of patterns) {
       for (const flags of ['g', 'gd']) {
@@ -334,7 +333,9 @@ test('a timeout while code is generated for the first time does not matter to ot
       const re = new RE2('(?:a[a-z]{20}|w[a-z ]{21})c', 'u');
       try {
         vm.runInNewContext('for (;;) re.exec(text)', { re, text }, { timeout: 1 });
-      } catch {}
+      } catch (error) {
+        if (error.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error;
+      }
     }
     const other = new RE2('(a+)b', 'u');
     for (let i = 0; i < 5000; i++) if (other.exec('xaab').index !== 1) throw new Error('wrong');
@@ -425,7 +426,7 @@ test('a replacer may use the object it was called for', () => {
 
 test('groups after "any text up to" are kept in patterns that are used often', () => {
   const cases = [
-    ['a[^]*?(b)'.replace('[^]', '[\\s\\S]'), 'xa\n b', ['a\n b', 'b']],
+    ['a[\\s\\S]*?(b)', 'xa\n b', ['a\n b', 'b']],
     ['a([\\s\\S]*?)(bc)(d)?', 'a--bc', ['a--bc', '--', 'bc', undefined]],
     ['a([\\s\\S]*?)b(c)', 'a-b-bcc', ['a-b-bc', '-b-', 'c']],
   ];
@@ -450,11 +451,13 @@ test('lines: ^ and $ with the m flag, and text up to the next delimiter', () => 
     const re = new RE2(pattern, flags);
     for (let i = 0; i < 100; ++i)
       assert.equal(text.match(re).length, count, `${pattern}, call ${i}`);
-    assert.equal(re[Symbol.match](Buffer.from(text)).length, count, pattern);
+    const bytes = Buffer.from(text);
+    assert.equal(re[Symbol.match](bytes).length, count, pattern);
     let found = 0;
-    for (const bytes = Buffer.from(text); found < count && re.exec(bytes); re.lastIndex ||= 1)
-      ++found;
-    assert.ok(found > 0);
+    for (let match; found <= count && (match = re.exec(bytes)); ++found) {
+      if (!match[0].length) re.lastIndex++;
+    }
+    assert.equal(found, count, pattern);
   }
 });
 
@@ -479,8 +482,11 @@ test('global searches with generated code do not read the same text again for ev
   for (const pattern of ['[a-z]{4,}-|9', 'a[a-z]*-|9']) {
     for (const input of [text, Buffer.from(text)]) {
       // A new object each time, as one that has wasted too much stops using generated code.
-      const replaced = () => input.toString().replace(new RE2(pattern, 'g'), '').length;
-      inTime(400, () => assert.equal(replaced(), 12_000_000));
+      inTime(400, () => {
+        const re = new RE2(pattern, 'g');
+        const result = typeof input === 'string' ? input.replace(re, '') : re.replace(input, '');
+        assert.equal(result.length, 12_000_000);
+      });
       inTime(400, () => {
         const re = new RE2(pattern, 'g');
         let n = 0;
@@ -952,7 +958,7 @@ test('a native RegExp that could not be built does not hide a match', () => {
     return new NativeRegExp(source, flags);
   };
   try {
-    re.split(text);
+    assert.deepEqual(re.split(text), pieces);
   } finally {
     globalThis.RegExp = NativeRegExp;
   }

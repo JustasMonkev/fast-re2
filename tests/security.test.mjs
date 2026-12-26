@@ -176,7 +176,11 @@ test('unique replacement strings on JS_PIVOT_EXEC do not trigger unbounded JIT c
     }));
   `;
   const counts = JSON.parse(
-    execFileSync(process.execPath, ['-e', script], { cwd: root, encoding: 'utf8' }),
+    execFileSync(process.execPath, ['-e', script], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, FAST_RE2_CODEGEN: '1' },
+    }),
   );
   // Plain replacements compile only the fixed JS_PIVOT_EXEC functions once, never per string.
   assert.ok(counts.afterPlain - counts.beforePlain <= 5, `plain compiled ${counts.afterPlain}`);

@@ -6,22 +6,19 @@
 let cachedUtilTypes, cachedParseLib, cachedFastLib, cachedSetClass, cachedFastMethods;
 
 // A script timeout (node:vm) can stop the first load half-way and leave a module without its
-// exports in require.cache. Drop our unfinished modules then and load again.
-const loadOwnModule = (load, exportName) => {
-  let loaded = load();
-  if (!Object.hasOwn(loaded, exportName)) {
-    for (const id in require.cache)
-      if (!require.cache[id].loaded && id.startsWith(__dirname)) delete require.cache[id];
-    loaded = load();
-  }
-  return loaded;
+// exports in require.cache. Retry only that dependency, not an importer still being evaluated.
+const loadOwnModule = (file, load) => {
+  const id = require.resolve(file);
+  if (require.cache[id]?.loaded === false) delete require.cache[id];
+  return load();
 };
 const utilTypes = () => (cachedUtilTypes ??= require('node:util').types),
-  parseLib = () => (cachedParseLib ??= loadOwnModule(() => require('./lib/parse.js'), 'parse')),
-  // parse.js first: fast.js takes its functions when it loads, and must not get a half-built one.
+  parseLib = () =>
+    (cachedParseLib ??= loadOwnModule('./lib/parse.js', () => require('./lib/parse.js'))),
+  // Both fast.js and engine.js take the parser's functions when they load.
   fastLib = () => (
     parseLib(),
-    (cachedFastLib ??= loadOwnModule(() => require('./lib/fast.js'), 'Pattern'))
+    (cachedFastLib ??= loadOwnModule('./lib/fast.js', () => require('./lib/fast.js')))
   ),
   fastMethods = () => (cachedFastMethods ??= fastLib().bindRE2(privateAccess, RE2));
 
@@ -151,7 +148,9 @@ const allWordCharsOr = (text, start, end, extra) => {
   return end > start;
 };
 
+/** The groups property of a match: values by name, or undefined for a pattern without names. */
 const groupsOf = (names, values) => {
+  if (!names.length) return undefined;
   const groups = { __proto__: null };
   for (let i = 0; i < names.length; i++) groups[names[i][0]] = values[names[i][1]];
   return groups;
@@ -168,12 +167,7 @@ function matchFromOffsets(offsets, text, groupNames) {
   const match = [text.slice(offsets[0], offsets[1])];
   for (let i = 2; i < offsets.length; i += 2)
     match.push(offsets[i] < 0 ? undefined : text.slice(offsets[i], offsets[i + 1]));
-  return makeMatch(
-    match,
-    offsets[0],
-    text,
-    groupNames.length ? groupsOf(groupNames, match) : undefined,
-  );
+  return makeMatch(match, offsets[0], text, groupsOf(groupNames, match));
 }
 
 function throwIllegalInvocation() {
@@ -212,6 +206,7 @@ function plainLiteral(pattern) {
   return hasEscape ? unescaped : pattern;
 }
 
+// The literal is the entire pattern. Skipping RegExp.escape's extra hex escapes is faster here.
 const escapeForRegExp = (text) => text.replace(/[\\/^$.*+?()[\]{}|]/g, '\\$&');
 // "u" for the Kelvin sign and the long s, which fold to k and s only in Unicode mode.
 const foldedLiteralRegExp = (literal) => new RegExp(escapeForRegExp(literal), 'iu');
@@ -777,9 +772,9 @@ function prefixDigitsShortcut(pattern, source, foldsCase, flags) {
   const n = pattern.length,
     start = pattern.charCodeAt(0) === CARET ? 1 : 0;
   if (!allWordCharsOr(pattern, start, n - 3, '/:-')) return null;
+  if (!start) return { kind: 'regexp', source, flags };
   const prefix = pattern.slice(start, n - 3),
     prefixLength = prefix.length;
-  if (!start) return prefixLength >= 2 ? { kind: 'regexp', source, flags } : null;
   // The long s is not lower-cased to s.
   if (foldsCase && /[sk]/i.test(prefix)) return null;
   const lowerPrefix = prefix.toLowerCase(),
@@ -1016,10 +1011,11 @@ class RE2Object {
 
     privateAccess = {
       isRE2,
-      ast: (re) => re.#ast,
+      groupsOf,
       parsedAst: (re) => re.#parsedAst(),
       sharedState: (re) => re.#sharedState(),
       getLastIndex: (re) => re.#lastIndex,
+      resetLastIndex: (re) => re.#resetLastIndex(),
       setLastIndex: (re, value) => {
         re.#lastIndex = value;
       },
@@ -1060,11 +1056,10 @@ class RE2Object {
     // Only numbers are taken, truncated and clamped to [0, 2^31 - 1]; NaN counts as 0.
     set(value) {
       try {
-        // Reading the field first makes any receiver but an RE2 object throw, whatever the value.
-        const current = this.#lastIndex;
-        if (typeof value !== 'number') this.#lastIndex = current;
-        else if (value > 0) this.#lastIndex = value > MAX_LAST_INDEX ? MAX_LAST_INDEX : value | 0;
-        else this.#lastIndex = 0;
+        if (typeof value === 'number') {
+          if (value > 0) this.#lastIndex = value > MAX_LAST_INDEX ? MAX_LAST_INDEX : value | 0;
+          else this.#lastIndex = 0;
+        }
         // Do not keep the last text alive after a loop. A write inside of a loop, such as the
         // lastIndex++ after an empty match, leaves what is known about the text as it is.
         const shared = this.#shared;
@@ -1215,7 +1210,6 @@ class RE2Object {
       hasIndices: this.#hasIndices,
       re2Source: this.#internal,
       plainLiteral: this.#literal,
-      foldedLiteral: this.#foldedLiteral,
       pattern: null,
       matcher: null,
       bufferTest: null,
@@ -1588,7 +1582,8 @@ Object.assign(RE2.prototype, {
 // class inherits from RE2Set.prototype, whose methods pass the call on.
 function loadSetClass() {
   if (!cachedSetClass) {
-    const SetClass = loadOwnModule(() => require('./lib/engine.js'), 'defineSet').defineSet(
+    const fast = fastLib();
+    const SetClass = fast.loadEngine().defineSet(
       {
         IS_SYNTAX_CHAR,
         isRE2,
@@ -1603,7 +1598,7 @@ function loadSetClass() {
         flagsString,
         warnMissingUnicode,
       },
-      fastLib(),
+      fast,
     );
     Object.setPrototypeOf(SetClass.prototype, RE2Set.prototype);
     Object.defineProperty(SetClass.prototype, 'constructor', {
@@ -1635,11 +1630,6 @@ for (const name of ['test', 'match', 'toString'])
     writable: true,
     configurable: true,
   });
-Object.defineProperty(RE2Set.prototype, 'constructor', {
-  value: RE2Set,
-  writable: true,
-  configurable: true,
-});
 RE2.Set = RE2Set;
 RE2.getUtf8Length = (value) => Buffer.byteLength(`${value}`);
 RE2.getUtf16Length = (value) => {

@@ -43,8 +43,6 @@ const SLOW_FACTOR = 20;
 
 // ---- worker ----------------------------------------------------------------------------------
 
-const clone = (value) => structuredClone(value);
-
 /** Smaller variants of a case, most promising first. */
 function* smaller(spec) {
   const without = (list, at) => list.filter((_, i) => i !== at);
@@ -98,7 +96,7 @@ function* smallerValues(spec) {
   for (let n = 0; n < count; ++n) {
     const node = find(spec)[n];
     const edit = (change) => {
-      const copy = clone(spec);
+      const copy = structuredClone(spec);
       Object.assign(find(copy)[n], change);
       return copy;
     };
@@ -297,7 +295,11 @@ async function runAll(options, env = {}) {
     );
     ++entry.count;
     const spec = caseAt(base, death.index);
-    const actual = { op: 'process', value: death.stderr.split('\n').slice(0, 3).join(' ') };
+    const actual = {
+      op: 'process',
+      how: death.how,
+      value: death.stderr.split('\n').slice(0, 3).join(' '),
+    };
     entry.examples.push({ index: death.index, spec, actual });
   };
   const first = options.surface ? -SURFACE.length : 0;
@@ -385,24 +387,70 @@ const failures = (summary, strict) =>
     .filter((entry) => strict || !entry.cosmetic)
     .reduce((sum, entry) => sum + entry.count, 0);
 
+// Match observations, not the wording or input tags of a reported class.
+function changed(method, ...fields) {
+  const methods = [method, `String.${method}`];
+  if (method === 'replace') methods.push('String.replaceAll');
+  return ({ expected, actual }) =>
+    methods.includes(expected?.op) &&
+    expected.op === actual?.op &&
+    !expected.threw &&
+    !actual.threw &&
+    fields.some((field) => expected[field] !== actual[field]);
+}
+
+const evidence = {
+  'index counts code points': changed('exec', 'value'),
+  'lastIndex survives a failed exec': changed('exec', 'lastIndex'),
+  'unmatched group is an empty string': changed('exec', 'value'),
+  'groups has a prototype': changed('exec', 'value'),
+  'indices missing with y': changed('exec', 'value'),
+  'result is a Uint8Array': changed('match', 'value'),
+  'template $10 reads group 10 only': changed('replace', 'value'),
+  'useBuffers ignored': changed('replace', 'calls', 'value'),
+  'split limit off by one': changed('split', 'value'),
+  'wrong only after 64 calls': changed('test', 'value'),
+  'search ignores sticky': changed('search', 'value'),
+  'error text differs': ({ expected, actual }) =>
+    expected?.op === 'construct' &&
+    actual?.op === 'construct' &&
+    expected.threw &&
+    actual.threw &&
+    expected.threw !== actual.threw,
+  'one bad pattern accepted': ({ expected, actual }) =>
+    expected?.op === 'construct' && expected.threw && actual?.op === 'construct' && !actual.threw,
+  'hangs on one pattern': ({ actual }) => actual?.op === 'process' && actual.how === 'hangs',
+  'crashes on one pattern': ({ actual }) => actual?.op === 'process' && actual.how === 'crashes',
+  'Set.match misses the last pattern': changed('Set.match', 'value'),
+  'getUtf16Length counts bytes': changed('getUtf16Length', 'value'),
+};
+
+export function selfTestPassed(summary, bug = 'none') {
+  if (summary.fatal.length) return false;
+  if (bug === 'none') return failures(summary, true) === 0;
+  for (const entry of summary.classes.values()) {
+    if (entry.examples.some(evidence[bug])) return true;
+  }
+  return false;
+}
+
 async function selfTest(options) {
   const { BUGS } = require('./broken-re2.cjs');
   const broken = path.join(HERE, 'broken-re2.cjs');
-  let ok = true;
   const clean = await runAll({ ...options, module: options.original });
   const count = failures(clean, true);
-  ok &&= count === 0 && !clean.fatal.length;
-  console.log(`${count ? 'FAIL' : 'ok  '} original against itself: ${count} differences`);
-  if (count) printSummary(clean, options);
+  let ok = selfTestPassed(clean);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} original against itself: ${count} differences`);
+  if (!ok) printSummary(clean, options);
   for (const bug of Object.keys(BUGS)) {
     // one example per class is enough here; the fixed checks would find the wrapper itself
     const settings = { ...options, module: broken, surface: false, examples: 1, hangMs: 2000 };
     const summary = await runAll(settings, { BROKEN_RE2: bug });
     const found = failures(summary, true);
-    const expectClean = bug === 'none';
-    ok &&= found > 0 !== expectClean && !summary.fatal.length;
+    const passed = selfTestPassed(summary, bug);
+    ok &&= passed;
     const [first] = [...summary.classes].sort((a, b) => b[1].count - a[1].count);
-    const verdict = found > 0 !== expectClean ? 'ok  ' : 'FAIL';
+    const verdict = passed ? 'ok  ' : 'FAIL';
     console.log(
       `${verdict} bug "${bug}": ${found} differences${first ? `, mostly "${first[0]}"` : ''}`,
     );
@@ -487,5 +535,7 @@ async function main() {
   return count ? 1 : 0;
 }
 
-if (process.argv[2] === '--worker') worker(JSON.parse(process.argv[3]));
-else process.exitCode = await main();
+if (import.meta.main) {
+  if (process.argv[2] === '--worker') worker(JSON.parse(process.argv[3]));
+  else process.exitCode = await main();
+}

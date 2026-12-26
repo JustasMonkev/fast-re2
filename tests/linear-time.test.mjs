@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { Machine } from '../lib/engine.js';
+import { Pattern } from '../lib/fast.js';
 import RE2 from '../re2.js';
 
 // pattern, text of about n characters that nearly matches. Backtracking engines need exponential
@@ -51,16 +53,28 @@ for (const [pattern, text] of HARD) {
 
 test('very large automata stay within bounds', () => {
   // The DFA of this pattern has 2^30 states; only a bounded number may be kept.
-  const re = new RE2('(?:a|b)*a(?:a|b){30}c');
+  const source = '(?:a|b)*a(?:a|b){30}c';
+  const re = new RE2(source);
   let text = '';
   for (let i = 1, x = 12345; i <= 200_000; ++i) {
-    x = (x * 1103515245 + 12345) % 2147483648;
-    text += x & 65536 ? 'a' : 'b';
+    x = Math.imul(x, 1103515245) + 12345;
+    text += x >>> 31 ? 'a' : 'b';
   }
+  const hit = text + 'a' + 'b'.repeat(30) + 'c';
   const before = process.memoryUsage().arrayBuffers;
   assert.equal(re.test(text), false);
-  assert.equal(re.test(text + 'a' + 'b'.repeat(30) + 'c'), true);
+  assert.equal(re.test(hit), true);
   assert.ok(process.memoryUsage().arrayBuffers - before < 64 << 20);
+
+  // The public fast paths can answer both questions without building a DFA.
+  const pattern = new Pattern(source, {});
+  const machine = new Machine(pattern.re, pattern.groupCount);
+  assert.equal(machine.test(text, 0, false), false);
+  assert.equal(machine.test(hit, 0, false), true);
+  const dfa = machine.searchDFA();
+  assert.ok(dfa.statesBuilt() > 200_000);
+  assert.ok(dfa.statesDropped > 100_000);
+  assert.ok((dfa.statesBuilt() - dfa.statesDropped) * dfa.stride <= dfa.maxCells);
 });
 
 test('patterns that would compile to something huge are refused', () => {

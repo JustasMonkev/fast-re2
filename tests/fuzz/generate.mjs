@@ -379,7 +379,7 @@ function makeGrammar(rng) {
     return { p: branches.map((x) => x.p).join('|'), s: () => rng.pick(branches).s() };
   }
 
-  return { theme, anyChar, alternation };
+  return { anyChar, alternation };
 }
 
 // Patterns people really write, each with texts that match or nearly match.
@@ -496,7 +496,7 @@ export function randomPattern(rng) {
   };
   const text = () => {
     const out = rng.weighted([
-      [6, () => sample()],
+      [6, sample],
       [10, () => noise(rng.int(5)) + sample() + noise(rng.int(5))],
       [6, () => sample() + sample() + noise(rng.int(3)) + sample()],
       [5, () => mutate(sample())],
@@ -784,7 +784,7 @@ function setCase(rng, options) {
   if (rng.chance(0.02)) specs.push(rng.pick(WEIRD.filter((x) => x.k !== 'missing')));
   const texts = [];
   for (let n = 1 + rng.int(4); n > 0; --n) {
-    const maker = makers[rng.int(makers.length)];
+    const maker = rng.pick(makers);
     texts.push(randomText(rng, maker.text, options));
   }
   const setOptions = rng.weighted([
