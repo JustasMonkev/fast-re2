@@ -117,6 +117,20 @@ test('a search does not build a DFA state for every character of a long text', (
   }
 });
 
+test('bit searches do not cache final states and yield to the DFA on repetitive text', () => {
+  const { re } = new Pattern('a[ab]{900}[cd]', {});
+  const machine = new Machine(re, 0);
+  const dfa = machine.searchDFA();
+  const hard = shuffled('ab', 20_000);
+  assert.equal(machine.test(hard, 0, false), false);
+  const built = dfa.statesBuilt();
+  assert.ok(dfa.bitChars > 20_000);
+  for (let i = 0; i < 100; i++) assert.equal(machine.test(hard.slice(i, i + 100), 0, false), false);
+  assert.equal(dfa.statesBuilt(), built);
+  assert.equal(machine.test('a'.repeat(10_000), 0, false), false);
+  assert.equal(dfa.bitChars, 0);
+});
+
 test('searches that leave the DFA and come back give the same answers', () => {
   const hard = shuffled('eoxy\u00e9\u{1f600}\ud83d', 8_000);
   const easy = 'zz '.repeat(30_000);
@@ -127,30 +141,25 @@ test('searches that leave the DFA and come back give the same answers', () => {
     `${hard}${easy}${hard}xe\u{1f600}#${easy}o%`,
     `e#${hard}z${hard.slice(0, 2000)}\u{1f600}%${hard}`,
   ]) {
-    // V8 needs up to 900 steps for each start, so look only where a match can be.
-    const expected = [];
-    for (let at = 0; (at = text.slice(at).search(/[#%]/) + at) >= 0;) {
-      const from = Math.max(0, at - 2000);
-      reference.lastIndex = expected.length ? Math.max(from, expected.at(-1).end) : from;
-      const match = reference.exec(text);
-      if (match)
-        expected.push({ start: match.index, end: reference.lastIndex, groups: [...match] });
-      if (text.slice(at + 1).search(/[#%]/) < 0) break;
-      at++;
-    }
+    const expected = Array.from(text.matchAll(reference), (match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+      groups: [...match],
+    }));
     const re = new RE2(source, 'g');
     assert.equal(new RE2(source).test(text), expected.length > 0);
     const found = [];
     for (let match; (match = re.exec(text));)
       found.push({ start: match.index, end: re.lastIndex, groups: [...match] });
     assert.deepEqual(found, expected);
-    // Bytes, where half a pair cannot be; again, as a Buffer may be searched in another way then.
+    // Repeat on the same objects: a later call may switch to decoding UTF-8.
     const whole = text.toWellFormed();
     const replaced = new RE2(source, 'g').replace(whole, '<>');
     const onBytes = new RE2(source, 'g');
+    const testBytes = new RE2(source);
     for (let i = 0; i < 2; i++) {
       assert.equal(String(onBytes.replace(Buffer.from(whole), '<>')), replaced);
-      assert.equal(new RE2(source).test(Buffer.from(whole)), expected.length > 0);
+      assert.equal(testBytes.test(Buffer.from(whole)), expected.length > 0);
     }
   }
 });
@@ -158,8 +167,15 @@ test('searches that leave the DFA and come back give the same answers', () => {
 test('a match may span the places where a search leaves the DFA and comes back', () => {
   // Every e keeps the DFA busy. Only an f can be the start of a match that ends with #.
   const { re } = new Pattern('e[^#]{0,900}%|f[^#]{0,900}#', {});
-  const hard = shuffled('eeex', 120_000);
-  const probe = new Machine(re, 0);
+  const hard = shuffled('eeex', 30_000);
+  // Force an earlier reset so each case needs only a short prefix.
+  const machine = () => {
+    const m = new Machine(re, 0);
+    const dfa = m.searchDFA();
+    dfa.maxCells = 1200 * dfa.stride;
+    return m;
+  };
+  const probe = machine();
   const dfa = probe.searchDFA();
   let left = 0;
   let back = 0;
@@ -177,7 +193,7 @@ test('a match may span the places where a search leaves the DFA and comes back',
         const at = place - before;
         const text = `${hard.slice(0, at)}${start}${hard.slice(at + 1, place + 40)}#`;
         const expected = start === 'f' ? at : -1;
-        assert.equal(new Machine(re, 0).test(text, 0, false), expected >= 0, `${start} ${before}`);
-        assert.equal(new Machine(re, 0).find(text, 0, false), expected);
+        assert.equal(machine().test(text, 0, false), expected >= 0, `${start} ${before}`);
+        assert.equal(machine().find(text, 0, false), expected);
       }
 });
