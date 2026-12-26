@@ -103,3 +103,24 @@ test('paths cost about the same with few or many globs in a set', () => {
     many = cost(800);
   assert.ok(many < Math.max(few, 2) * 20, `${few} ms, then ${many} ms`);
 });
+
+test('texts cost about the same with few or many Chinese terms in a set', () => {
+  // The terms begin with thousands of characters, but with few different first bytes.
+  const char = (i) => String.fromCharCode(0x4e00 + ((i * 7919) % 3499));
+  const term = (i) => char(i) + char(i * 3 + 1) + char(i * 5 + 2);
+  const cost = (count) => {
+    const set = new RE2.Set(Array.from({ length: count }, (_, i) => term(i)));
+    const texts = Array.from({ length: 100 }, (_, i) =>
+      Array.from({ length: 60 }, (_, k) => char(i * 60 + k)).join(''),
+    );
+    assert.deepEqual(set.match(`a${term(7)}b`), [7]);
+    assert.deepEqual(set.match(Buffer.from(`a${term(7)}b`)), [7]);
+    for (const text of texts) set.match(text);
+    return best(() => {
+      for (const text of texts) set.match(text);
+    });
+  };
+  const few = cost(50),
+    many = cost(3000);
+  assert.ok(many < Math.max(few, 2) * 20, `${few} ms, then ${many} ms`);
+});
