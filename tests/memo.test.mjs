@@ -211,3 +211,13 @@ test('cheap searches need no copies and do not keep the next pattern from gettin
     }
   }
 });
+
+test('a scanner that can skip most of the text does not copy fresh slices', (t) => {
+  const patterns = Array.from({ length: 16 }, () => new RE2('[A-Z]{1000}'));
+  const docs = patterns.map((_, i) => longText(`...doc ${i}!`, 16_384));
+  const from = t.mock.method(Buffer, 'from');
+  for (let pass = 0; pass < 200; pass++)
+    for (const [i, re] of patterns.entries()) assert.equal(re.test(docs[i].slice(3)), false);
+  const copies = from.mock.calls.filter(({ arguments: args }) => args[1] === 'utf16le');
+  assert.equal(copies.length, 0);
+});
