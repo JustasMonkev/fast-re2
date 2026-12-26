@@ -20,7 +20,8 @@ test('many patterns keep only a few of the texts they tested', () => {
   const code = `
     const RE2 = require('./re2.js');
     const size = 1 << 20;
-    const slice = () => Buffer.alloc(size, 'some words of text ').toString('latin1').slice(5, 405);
+    const slice = (tag = '') =>
+      Buffer.alloc(size, 'some words of text ' + tag).toString('latin1').slice(5, 405);
     const used = () => {
       for (let i = 0; i < 4; i++) gc();
       const { heapUsed, external } = process.memoryUsage();
@@ -37,8 +38,20 @@ test('many patterns keep only a few of the texts they tested', () => {
     for (const re of kept[2]) testOwnText(re, 1);
     const once = Math.round((used() - before) / size);
     for (const re of [...kept[0], ...kept[1]]) testOwnText(re, 3);
-    console.log(JSON.stringify([once, Math.round((used() - before) / size), kept.length]));`;
-  const [once, often] = JSON.parse(
+    const often = Math.round((used() - before) / size);
+    // Warm up a different slice per pattern, then switch to new parents. Neither the copies
+    // nor their replacements should hold onto any parents outside the original eight slots.
+    const rotate = (res) => {
+      const texts = res.map((_, i) => slice(i));
+      for (let pass = 0; pass < 200; pass++)
+        for (let i = 0; i < res.length; i++) res[i].test(texts[i]);
+    };
+    rotate(kept[2]);
+    const rotating = Math.round((used() - before) / size);
+    for (const [i, re] of kept[2].entries()) re.test(slice('new' + i));
+    const changed = Math.round((used() - before) / size);
+    console.log(JSON.stringify([once, often, rotating, changed, kept.length]));`;
+  const [once, often, rotating, changed] = JSON.parse(
     execFileSync(process.execPath, ['--expose-gc', '-e', code], {
       cwd: fileURLToPath(new URL('..', import.meta.url)),
       encoding: 'utf8',
@@ -47,6 +60,8 @@ test('many patterns keep only a few of the texts they tested', () => {
   // Some room for what else is allocated; it was 40 and 120.
   assert.ok(once <= 3, `${once} texts kept after one test() each`);
   assert.ok(often <= LIMIT + 4, `${often} texts kept`);
+  assert.ok(rotating <= LIMIT + 4, `${rotating} parents kept after rotation`);
+  assert.ok(changed <= LIMIT + 4, `${changed} parents kept after switching texts`);
 });
 
 test('answers are right whatever is tested in between', () => {
@@ -96,4 +111,46 @@ test('patterns share a text, and a new one takes the place of only one other', (
   // A text that is too long is not kept, nor is the one before it.
   assert.equal(rememberText('x'.repeat((1 << 18) + 1), moved).text, null);
   assert.equal(moved.text, null);
+});
+
+test('rotating patterns recover their texts within both copy limits', () => {
+  const all = [];
+  const rotate = (count, length) => {
+    // Equal prefixes, different endings, and lone surrogates that a UTF-8 copy would lose.
+    const texts = Array.from({ length: count }, (_, i) =>
+      ('\ud800x\u0000' + (all.length + i) + '\udfff').padStart(length, 'a'),
+    );
+    const entries = Array(count).fill(null);
+    for (let pass = 0; pass < 200; pass++) {
+      let missed = false;
+      for (const [i, text] of texts.entries()) {
+        if (entries[i]?.text === text) continue;
+        entries[i] = rememberText(text, entries[i]);
+        missed = true;
+      }
+      if (!missed) break;
+    }
+    assert.deepEqual(
+      entries.map((entry) => entry.text),
+      texts,
+    );
+    all.push(...entries);
+    return all.filter((entry) => entry.text !== null).length;
+  };
+  for (let i = 0; i < 4; i++) assert.ok(rotate(50, 400) <= LIMIT + 128);
+  // Only eight maximum-length copies fit in 4 MiB, besides the original eight slots.
+  for (let i = 0; i < 2; i++) assert.equal(rotate(16, 1 << 18), LIMIT + 8);
+});
+
+test('a stream of different texts rarely samples and never promotes a mismatch', () => {
+  const entries = Array(50).fill(rememberText('first', null));
+  let samples = 0;
+  for (let i = 0; i < 10000; i++) {
+    const text = String(i).padStart(400, 'x');
+    const k = i % entries.length;
+    const entry = (entries[k] = rememberText(text, entries[k]));
+    if (entry.text === null) samples++;
+    else assert.equal(entry.text, text);
+  }
+  assert.ok(samples > 0 && samples <= 6, `${samples} samples`);
 });
