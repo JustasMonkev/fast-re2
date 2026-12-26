@@ -194,3 +194,62 @@ test(
     assert.ok(ms < Math.max(reference, 0.2) * 10, `${ms} ms, ${reference} ms written out`);
   },
 );
+
+test('a match that must start at a position is found in a long text like in a short one', () => {
+  const far = 'x'.repeat(1500);
+  const patterns = [
+    '=>',
+    '\\d+\\.\\d+',
+    '\\bfoo=(\\w+)',
+    '\\Bfoo=(\\w+)',
+    '"(?:[^"\\\\]|\\\\.)*"',
+    '/\\*([\\s\\S]*?)\\*/',
+    '(x*)END',
+    '(x*)(?:END)?$',
+    '(?:x|y)*!!',
+    '(\u{1F600}*)END',
+    '(?:[^\\n]*)END',
+    '(?:x|y)*y(?:x|y){12}END', // more states than are worth building
+  ];
+  const texts = [
+    `foo=bar /*${far}*/ xfoo=1 => 1.5 "a\\"b" 12 ${far}END`,
+    `xEND ${far}END xxyxxxxxxxxxxxxEND ${'xy'.repeat(700)}!! END`,
+    // Pairs and halves of them, also where the first look ends.
+    `\u{1F600}END x${'\u{1F600}'.repeat(800)}END ${'\u{1F600}'.repeat(800)}`,
+    `END ${'xyyx'.repeat(900)}END`,
+    `${far}\n1.5 foo=\n${far}`,
+  ];
+  for (const source of patterns)
+    for (const text of texts) {
+      const sticky = new RE2(source, 'y');
+      const anchored = new RE2(`^(?:${source})`);
+      const expected = new RegExp(source, 'uy');
+      // Often enough for every way to match to take over, and near the end of the text too.
+      for (let i = 0; i < 120; ++i) {
+        const at = i < 60 ? i : text.length - 30 * (i - 59);
+        if (at < 0 || /^[\uDC00-\uDFFF]/.test(text.slice(at))) continue;
+        const where = `${source} at ${at} of ${text.slice(0, 12)}`;
+        expected.lastIndex = sticky.lastIndex = at;
+        const match = expected.exec(text);
+        assert.deepEqual(sticky.exec(text)?.slice(), match?.slice(), where);
+        assert.equal(sticky.lastIndex, expected.lastIndex, where);
+
+        const rest = text.slice(at);
+        expected.lastIndex = 0;
+        const first = expected.exec(rest);
+        assert.deepEqual(anchored.exec(rest)?.slice(), first?.slice(), where);
+        assert.equal(anchored.test(rest), first !== null, where);
+        assert.equal(anchored.search(rest), first ? 0 : -1, where);
+        assert.deepEqual(anchored.match(rest)?.slice(), first?.slice(), where);
+        const bytes = Buffer.from(rest);
+        assert.equal(anchored.test(bytes), first !== null, where);
+        assert.deepEqual(
+          anchored.exec(bytes)?.map((piece) => piece?.toString()),
+          first?.slice(),
+          where,
+        );
+        const replaced = first ? `-${rest.slice(first[0].length)}` : rest;
+        assert.equal(anchored.replace(rest, '-'), replaced, where);
+      }
+    }
+});

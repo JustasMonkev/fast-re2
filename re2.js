@@ -921,8 +921,9 @@ const missesRequiredText = (simple, text) =>
 
 /** Whether a parsed pattern ends with an ASCII character that the text does not contain. */
 function missesLastChar(ast, text) {
-  const { OP_CONCAT, OP_LITERAL, FOLD_CASE } = parseLib();
-  if (ast.op !== OP_CONCAT) return false;
+  const { OP_BEGIN_TEXT, OP_CONCAT, OP_LITERAL, FOLD_CASE } = parseLib();
+  // The start of the text mostly settles it for ^, so do not read all of it at every call.
+  if (ast.op !== OP_CONCAT || ast.subs[0].op === OP_BEGIN_TEXT) return false;
   const last = ast.subs.at(-1);
   return (
     last.op === OP_LITERAL &&
