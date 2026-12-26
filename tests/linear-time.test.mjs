@@ -82,3 +82,59 @@ test('patterns that would compile to something huge are refused', () => {
   assert.throws(() => new RE2('a{1001}'), SyntaxError);
   assert.throws(() => new RE2('(?:(?:\\pL{100}){100}){9}'), SyntaxError);
 });
+
+// A tokenizer asks each rule for a match at one position after the other. No rule may read the rest
+// of the text for that, neither to find one of its literals nor to see that it is missing.
+const RULES = [
+  '\\s+',
+  '//[^\\n]*',
+  '/\\*[\\s\\S]*?\\*/',
+  '<!--([\\s\\S]*?)-->',
+  '\\[([^\\]]+)\\]: (\\S+)',
+  '\\d+\\.\\d+',
+  '(\\w+)=>',
+  '=>',
+  '\\w+',
+  '[^\\w\\s]',
+];
+const TOKENIZERS = {
+  'sticky exec': (text) => {
+    const rules = RULES.map((rule) => new RE2(rule, 'y'));
+    let tokens = 0;
+    for (let at = 0; at < text.length; ++tokens)
+      at = rules.find((re) => ((re.lastIndex = at), re.exec(text))).lastIndex;
+    return tokens;
+  },
+};
+for (const method of ['exec', 'test', 'match', 'replace', 'search'])
+  TOKENIZERS[`^ and slice, ${method}`] = (text) => {
+    const rules = RULES.map((rule) => new RE2(`^(?:${rule})`));
+    const matches = {
+      replace: (re, rest) => re.replace(rest, '') !== rest,
+      search: (re, rest) => re.search(rest) === 0,
+    }[method];
+    let tokens = 0;
+    for (let rest = text; rest; ++tokens) {
+      const rule = rules.find((re) => (matches ? matches(re, rest) : re[method](rest)));
+      rest = rest.slice(rule.exec(rest)[0].length);
+    }
+    return tokens;
+  };
+TOKENIZERS['^ and subarray of a Buffer'] = (text) => {
+  const rules = RULES.map((rule) => new RE2(`^(?:${rule})`));
+  let tokens = 0;
+  for (let rest = Buffer.from(text); rest.length; ++tokens)
+    rest = rest.subarray(rules.find((re) => re.test(rest)).exec(rest)[0].length);
+  return tokens;
+};
+
+for (const [name, tokenize] of Object.entries(TOKENIZERS)) {
+  test(`a tokenizer takes time for the length only: ${name}`, () => {
+    const line = 'const total = [a](3, beta) / <b> 12;\n';
+    const lineTokens = tokenize(line);
+    const small = best(() => assert.equal(tokenize(line.repeat(500)), 500 * lineTokens));
+    const large = best(() => assert.equal(tokenize(line.repeat(8000)), 8000 * lineTokens));
+    // 16 times the text; quadratic would be 256 times the time
+    assert.ok(large < Math.max(small, 2) * 80, `${small} ms, then ${large} ms`);
+  });
+}
