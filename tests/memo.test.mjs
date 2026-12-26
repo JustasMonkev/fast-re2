@@ -1,0 +1,99 @@
+// test() remembers its last answer for a long text; lib/memo.js keeps those texts.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import RE2 from '../re2.js';
+
+const require = createRequire(import.meta.url);
+// A copy of its own, without the texts of the other tests: the package loads its copy later.
+const { rememberText } = require('../lib/memo.js');
+delete require.cache[require.resolve('../lib/memo.js')];
+const LIMIT = 8;
+
+const longText = (words, length = 300) => words.padEnd(length, ' some words of text');
+
+test('many patterns keep only a few of the texts they tested', () => {
+  // Each text is a short slice of a text of 1 MB, all of which it keeps in memory.
+  const code = `
+    const RE2 = require('./re2.js');
+    const size = 1 << 20;
+    const slice = () => Buffer.alloc(size, 'some words of text ').toString('latin1').slice(5, 405);
+    const used = () => {
+      for (let i = 0; i < 4; i++) gc();
+      const { heapUsed, external } = process.memoryUsage();
+      return heapUsed + external;
+    };
+    const testOwnText = (re, times) => {
+      const text = slice();
+      for (let i = 0; i < times; i++) re.test(text);
+    };
+    const patterns = (source) => Array.from({ length: 40 }, (_, i) => new RE2(source + i));
+    const kept = [patterns('needle'), patterns('\\\\d{5,}'), patterns('needle')];
+    for (const re of kept.flat()) for (let i = 0; i < 30; i++) re.test('short ' + i);
+    const before = used();
+    for (const re of kept[2]) testOwnText(re, 1);
+    const once = Math.round((used() - before) / size);
+    for (const re of [...kept[0], ...kept[1]]) testOwnText(re, 3);
+    console.log(JSON.stringify([once, Math.round((used() - before) / size), kept.length]));`;
+  const [once, often] = JSON.parse(
+    execFileSync(process.execPath, ['--expose-gc', '-e', code], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      encoding: 'utf8',
+    }),
+  );
+  // Some room for what else is allocated; it was 40 and 120.
+  assert.ok(once <= 3, `${once} texts kept after one test() each`);
+  assert.ok(often <= LIMIT + 4, `${often} texts kept`);
+});
+
+test('answers are right whatever is tested in between', () => {
+  // Two literals, one of them not ASCII, and a scanner: each has a way of its own to remember.
+  const sources = ['needle', 'é1', '\\d{5,}'];
+  const res = [...sources, ...sources, ...sources, ...sources].map((source) => [
+    new RE2(source),
+    new RegExp(source),
+  ]);
+  const texts = [];
+  for (const length of [300, 301, 1 << 18, (1 << 18) + 1])
+    for (const words of ['no', 'needle', 'é1', '12345', 'needle é1 12345', 'needl e1 1234'])
+      texts.push(longText(words, length));
+  for (const [re, expected] of res)
+    for (const text of texts)
+      for (const other of texts)
+        for (const tested of [text, text, other, text])
+          assert.equal(re.test(tested), expected.test(tested), `${re} ${text.slice(0, 20)}`);
+  // One pattern after another, more texts than there is room for.
+  for (let i = 0; i < 2000; i++) {
+    const [re, expected] = res[i % res.length];
+    const text = texts[(i * 5 + (i >> 4)) % texts.length];
+    assert.equal(re.test(text), expected.test(text), `${re} ${text.slice(0, 20)}`);
+  }
+});
+
+test('patterns share a text, and a new one takes the place of only one other', () => {
+  const texts = Array.from({ length: LIMIT + 1 }, (_, i) => longText(`text ${i}`));
+  const first = rememberText(texts[0], null);
+  assert.equal(first.text, null);
+  const entries = texts.slice(0, LIMIT).map((text) => rememberText(text, first));
+  assert.deepEqual(
+    entries.map((entry) => entry.text),
+    texts.slice(0, LIMIT),
+  );
+  for (const [i, entry] of entries.entries())
+    assert.equal(rememberText(longText(`text ${i}`), first), entry);
+
+  // The other user of a text keeps it; without one, the next text takes its place.
+  const moved = rememberText(texts[LIMIT], entries[0]);
+  assert.equal(moved.text, texts[LIMIT]);
+  const kept = [...entries, moved].filter((entry) => entry.text !== null);
+  assert.equal(kept.length, LIMIT);
+  assert.equal(rememberText(longText('another'), moved), moved);
+  assert.equal(moved.text, longText('another'));
+
+  // A text that is too long is not kept, nor is the one before it.
+  assert.equal(rememberText('x'.repeat((1 << 18) + 1), moved).text, null);
+  assert.equal(moved.text, null);
+});
