@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import test from 'node:test';
 
+import { Matcher, Pattern } from '../lib/fast.js';
 import RE2 from '../re2.js';
 import parse from '../lib/parse.js';
 
@@ -121,5 +122,75 @@ test(
     assert.deepEqual(expanded.subarray(0, 10), Buffer.from('😀é😀'));
     assert.equal(expanded[10], 0xff);
     assert.equal(expanded.at(-1), 0xfe);
+  },
+);
+
+test('a repeated class matches the same however it is written out for V8', () => {
+  const classes = ['[ab]', '[0-9a-fA-F]', '[^\\n,;:]', '\\w', '[éàb]', '[a😀]'];
+  const counts = ['{1}', '{2}', '{7}', '{8}', '{9}', '{2,}', '{8,}', '{9,}', '{2,3}', '{8,9}'];
+  counts.push('{3,20}', '{0,3}', '{2,}?', '{2,9}?', '{8,10}?', '{12}?');
+  const texts = [0, 1, 2, 3, 7, 8, 9, 10, 12, 21].map((n) => 'bA'.repeat(11).slice(0, n));
+  texts.push('é'.repeat(9), '😀a'.repeat(5), 'ab,ab:AB12ef-ab12', '\nabababababab\nab');
+  for (const cls of classes)
+    for (const count of counts)
+      for (const source of [
+        `${cls}${count}`,
+        `(${cls}${count})-?`,
+        `(?:${cls}${count},?)+$`,
+        `x|^${cls}${count}b`,
+      ])
+        for (const flags of ['g', 'gi']) {
+          const re = new RE2(source, flags),
+            native = new RegExp(source, `${flags}u`);
+          for (const text of texts) {
+            const expected = text.replace(native, '<$&>');
+            assert.equal(text.replace(re, '<$&>'), expected, `${source} ${flags} ${text}`);
+            assert.equal(re.replace(Buffer.from(text), '<$&>').toString(), expected);
+          }
+        }
+});
+
+test('a long pattern of repeated classes keeps a short source', () => {
+  // Written out, these would be longer than what V8 is used for.
+  const field = '[0-9a-fA-F]{12}';
+  for (const n of [3, 5, 10, 150]) {
+    const source = Array(n).fill(field).join('-'),
+      text = Array(n).fill('0123456789Ab').join('-');
+    const matcher = new Matcher(new Pattern(source, {}).re, 0);
+    assert.ok(matcher.trimmedInfo().source.length < Math.max(512, n * 20));
+    const re = new RE2(source);
+    assert.equal(re.test(`-${text}-`), true);
+    assert.equal(re.test(text.slice(1)), false);
+    assert.deepEqual([...re.exec(`-${text}-`)], [text]);
+  }
+});
+
+test(
+  'V8 can skip ahead in a search for fields of a class with a longer source',
+  { skip: process.env.FAST_RE2_CODEGEN === '0' && 'does not use V8 for them' },
+  () => {
+    let text = '';
+    for (let i = 0, x = 1; i < 400_000; i += 8) {
+      x = Math.imul(x, 1103515245) + 12345;
+      text += (x >>> 0).toString(16).padStart(8, '0') + (i % 64 ? '' : '\n');
+    }
+    const least = (call) => {
+      let ms = Infinity;
+      for (let i = 0; i < 8; ++i) {
+        const start = process.cpuUsage();
+        call();
+        const { user, system } = process.cpuUsage(start);
+        ms = Math.min(ms, (user + system) / 1000);
+      }
+      return ms;
+    };
+    const cls = '[0-9a-fA-F]',
+      fields = [8, 4, 4, 4, 12],
+      writtenOut = new RegExp(fields.map((n) => cls.repeat(n)).join('-'), 'g'),
+      re = new RE2(fields.map((n) => `${cls}{${n}}`).join('-'), 'g');
+    const reference = least(() => assert.equal(text.match(writtenOut), null)),
+      ms = least(() => assert.equal(text.match(re), null));
+    // About 1 to 2 times as long; without the copies it was some 30 times.
+    assert.ok(ms < Math.max(reference, 0.2) * 10, `${ms} ms, ${reference} ms written out`);
   },
 );
