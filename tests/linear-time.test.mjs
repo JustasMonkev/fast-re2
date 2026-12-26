@@ -89,9 +89,10 @@ test('very large automata stay within bounds', () => {
   // The public fast paths can answer both questions without building a DFA.
   const pattern = new Pattern(source, {});
   const machine = new Machine(pattern.re, pattern.groupCount);
+  const dfa = machine.searchDFA();
+  dfa.bits = null; // or the DFA would leave most of the text to it
   assert.equal(machine.test(text, 0, false), false);
   assert.equal(machine.test(hit, 0, false), true);
-  const dfa = machine.searchDFA();
   assert.ok(dfa.statesBuilt() > 200_000);
   assert.ok(dfa.statesDropped > 100_000);
   assert.ok((dfa.statesBuilt() - dfa.statesDropped) * dfa.stride <= dfa.maxCells);
@@ -225,3 +226,117 @@ for (const [name, tokenize] of Object.entries(TOKENIZERS)) {
     assert.ok(large <= 8 * small, `${small} units, then ${large}`);
   });
 }
+
+/** Characters in a random order that is always the same. */
+function shuffled(alphabet, length) {
+  const chars = [...alphabet];
+  let text = '';
+  for (let i = 0, x = 12345; i < length; i++) {
+    x = (Math.imul(x, 1103515245) + 12345) | 0;
+    text += chars[(x >>> 16) % chars.length];
+  }
+  return text;
+}
+
+test('a search does not build a DFA state for every character of a long text', () => {
+  const length = 60_000;
+  for (const source of [
+    '[eo][^#]{0,900}[#%]',
+    '(?:e|xo|oe)[^#]{0,900}(?:yes|xx)[#%]',
+    'e.{900}[#%]',
+  ]) {
+    const pattern = new Pattern(source, {});
+    const text = shuffled('eoxy \u00e9\u{1f600}', length);
+    for (const input of [text, Buffer.from(text)]) {
+      const isString = typeof input === 'string';
+      if (!isString) assert.equal(pattern.binary.test(input, 0), false); // may decide to decode
+      const matcher = isString ? pattern.text : pattern.binary;
+      const machine = new Machine(matcher.re, 0, matcher.isUtf8);
+      assert.equal(machine.test(input, 0, false), false);
+      assert.equal(machine.find(input, 0, false), -1);
+      const built = machine.searchDFA().statesBuilt();
+      assert.ok(built < length / 2, `${source}: ${built} states`);
+    }
+  }
+});
+
+test('bit searches do not cache final states and yield to the DFA on repetitive text', () => {
+  const { re } = new Pattern('a[ab]{900}[cd]', {});
+  const machine = new Machine(re, 0);
+  const dfa = machine.searchDFA();
+  const hard = shuffled('ab', 20_000);
+  assert.equal(machine.test(hard, 0, false), false);
+  const built = dfa.statesBuilt();
+  assert.ok(dfa.bitChars > 20_000);
+  for (let i = 0; i < 100; i++) assert.equal(machine.test(hard.slice(i, i + 100), 0, false), false);
+  assert.equal(dfa.statesBuilt(), built);
+  assert.equal(machine.test('a'.repeat(10_000), 0, false), false);
+  assert.equal(dfa.bitChars, 0);
+});
+
+test('searches that leave the DFA and come back give the same answers', () => {
+  const hard = shuffled('eoxy\u00e9\u{1f600}\ud83d', 8_000);
+  const easy = 'zz '.repeat(30_000);
+  const source = '([eoxy])([^#z]{0,900})[#%]';
+  const reference = new RegExp(source, 'gu');
+  for (const text of [
+    `${hard}#`,
+    `${hard}${easy}${hard}xe\u{1f600}#${easy}o%`,
+    `e#${hard}z${hard.slice(0, 2000)}\u{1f600}%${hard}`,
+  ]) {
+    const expected = Array.from(text.matchAll(reference), (match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+      groups: [...match],
+    }));
+    const re = new RE2(source, 'g');
+    assert.equal(new RE2(source).test(text), expected.length > 0);
+    const found = [];
+    for (let match; (match = re.exec(text));)
+      found.push({ start: match.index, end: re.lastIndex, groups: [...match] });
+    assert.deepEqual(found, expected);
+    // Repeat on the same objects: a later call may switch to decoding UTF-8.
+    const whole = text.toWellFormed();
+    const replaced = new RE2(source, 'g').replace(whole, '<>');
+    const onBytes = new RE2(source, 'g');
+    const testBytes = new RE2(source);
+    for (let i = 0; i < 2; i++) {
+      assert.equal(String(onBytes.replace(Buffer.from(whole), '<>')), replaced);
+      assert.equal(testBytes.test(Buffer.from(whole)), expected.length > 0);
+    }
+  }
+});
+
+test('a match may span the places where a search leaves the DFA and comes back', () => {
+  // Every e keeps the DFA busy. Only an f can be the start of a match that ends with #.
+  const { re } = new Pattern('e[^#]{0,900}%|f[^#]{0,900}#', {});
+  const hard = shuffled('eeex', 30_000);
+  // Force an earlier reset so each case needs only a short prefix.
+  const machine = () => {
+    const m = new Machine(re, 0);
+    const dfa = m.searchDFA();
+    dfa.maxCells = 1200 * dfa.stride;
+    return m;
+  };
+  const probe = machine();
+  const dfa = probe.searchDFA();
+  let left = 0;
+  let back = 0;
+  dfa.runBits = (...args) => {
+    const state = Object.getPrototypeOf(dfa).runBits.apply(dfa, args);
+    left ||= args[1];
+    back ||= dfa.bits.pos;
+    return state;
+  };
+  assert.equal(probe.test(hard, 0, false), false);
+  assert.ok(1_000 < left && left < back && back < hard.length - 1_000);
+  for (const place of [left, back])
+    for (const before of [1, 32, 100, 850])
+      for (const start of ['f', 'x']) {
+        const at = place - before;
+        const text = `${hard.slice(0, at)}${start}${hard.slice(at + 1, place + 40)}#`;
+        const expected = start === 'f' ? at : -1;
+        assert.equal(machine().test(text, 0, false), expected >= 0, `${start} ${before}`);
+        assert.equal(machine().find(text, 0, false), expected);
+      }
+});
