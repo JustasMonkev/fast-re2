@@ -803,3 +803,76 @@ test('a group around a long run is the match, and other groups stay unset', () =
   sticky.lastIndex = 2;
   assert.deepEqual([...sticky.exec(text)], [id, id]);
 });
+
+test('a Buffer search skips the bytes between literal prefixes', () => {
+  const line = '2024-01-02 INFO user=alice@example.com path=/api/v1/items took 153ms "ok done"\n',
+    hit = '2024-01-02 ERROR code=503 host=db-7\n',
+    input = Buffer.from((line.repeat(500) + hit).repeat(4));
+  // Count individual byte reads by the matcher, not bytes skipped by Buffer.indexOf().
+  let reads = 0;
+  const buf = new Proxy(input, {
+    get(target, key) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+      const value = target[key];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  for (const [source, count] of [
+    ['ERROR (code|status)=5\\d\\d', 4],
+    ['ERROR (code|status)=5\\d\\d\\b', 4],
+    ['ERROR (code|status)=4\\d\\d', 0],
+  ]) {
+    reads = 0;
+    const re = new RE2(source, 'g');
+    let found = 0;
+    while (re.test(buf)) found++;
+    assert.equal(found, count);
+    assert.equal(new RE2(source).search(buf), count ? input.indexOf('ERROR') : -1);
+    assert.equal(new RE2(source).test(buf), count > 0);
+    // Each gap alone is over 39,000 bytes. Only the four candidates need a close look.
+    assert.ok(reads < 2_000, `${source}: read ${reads} bytes`);
+  }
+});
+
+test('the text that every match begins with is found at any place and in cut Buffers', () => {
+  const pad = 'é-'.repeat(200);
+  for (const [source, text, expected] of [
+    ['abab(c|d)+', `${pad}ababababcd`, 'ababcd'],
+    ['\\Babab(c|d)', `${pad} ababc xababd`, 'ababd'],
+    ['žą(\\w|ž)*?;', `${pad}žžąbž;`, 'žąbž;'],
+    ['ab(c|(d))[^é]*$', `${pad}abc é abd..`, 'abd..'],
+    ['(?m)ab(c|d)$', `${pad}abce\nabcd\nabd`, 'abd'],
+    ['ab(.|\\n)*?yz', `${pad}ab\n\nabyz`, 'ab\n\nabyz'],
+  ])
+    for (const flags of ['', 'g']) {
+      const buf = Buffer.from(text),
+        at = Buffer.from(text).lastIndexOf(expected);
+      for (const input of [text, buf]) {
+        assert.equal(String(new RE2(source, flags).exec(input)[0]), expected);
+        assert.equal(new RE2(source, flags).test(input), true);
+      }
+      assert.equal(new RE2(source, flags).search(buf), at);
+      // A chunk may end in the text or in one of its characters, and begin in a character.
+      for (let end = at; end < at + 3; end++) {
+        const chunk = buf.subarray(1, end);
+        assert.equal(new RE2(source, flags).search(chunk), -1);
+        assert.equal(new RE2(source, flags).test(chunk), false);
+      }
+      const late = new RE2(source, 'g');
+      late.lastIndex = at + 1;
+      assert.notEqual(late.exec(buf)?.index, at);
+    }
+});
+
+test('a pattern that begins with a text and ends in $ is searched for from the end', () => {
+  const line = 'worker-7 GET /items took 91ms\n';
+  // Separate strings, so that no answer can be remembered from the call before.
+  const texts = Array.from({ length: 20 }, (_, i) =>
+    Buffer.from(`${line.repeat(35_000)}${i} job=ab1`).toString('latin1'),
+  );
+  const re = new RE2(/job=(\w+|-)$/),
+    start = process.cpuUsage();
+  for (let round = 0; round < 400; round++)
+    for (const text of texts) assert.equal(re.search(text), text.length - 7);
+  assertCpuBelow(start, 60_000);
+});
