@@ -115,8 +115,7 @@ api = api.replace(
   let unescaped =`,
 );
 api = api
-  .replace('if (IS_SYNTAX_CHAR[c])', 'if (KIND[c]===4)')
-  .replace('if (!IS_SYNTAX_CHAR[c])', 'if (KIND[c]!==4)')
+  .replaceAll('IS_SYNTAX_CHAR[c]', '(KIND[c]===4)')
   .replace(
     'IS_SYNTAX_CHAR[pattern.charCodeAt(open + 2)]',
     'KIND[pattern.charCodeAt(open + 2)]===4',
@@ -129,8 +128,8 @@ api = edit(
 );
 api = edit(
   api,
-  '        const next = pattern.charCodeAt(i),\n          optional =',
-  '          if (run.length > longestRun.length)',
+  '        const lastIsOptional = isOptionalQuantifier(pattern.charCodeAt(i));',
+  '          longestRun = longerText(longestRun, run);',
   `
         const end=required_end(i,pattern.charCodeAt(i)|0,true);
         if (!folded) run += pattern.slice(start,end);
@@ -144,33 +143,40 @@ engine = engine
     'requiredLiteral(pattern, ignoreCase, KIND, required_end)',
   )
   .replace(
-    'requiredLiteral(source, ignoreCase, syntax)',
+    'requiredLiteral(source, ignoreCase, isSyntaxChar)',
     'requiredLiteral(source, ignoreCase, kinds, required_end)',
   );
 engine = edit(
   engine,
-  '      const start = i;\n      let d = c;',
-  '      quantifiable = 1;',
+  '        let d = source.charCodeAt(i);\n        while (isPrintable(d) && !isSyntaxChar[d])',
+  '        canRepeat = true;',
   `
-      const start=i++;
-      if (c===47) literalScanSawSlash=1;
-      ${scan('set_span', '(kinds[source.charCodeAt(i)]|0)').replace('if(', 'if(k===3)literalScanSawSlash=1;if(')}
-      if(!depth) {
-        const end=required_end(i,source.charCodeAt(i)|0,false);
-        run+=source.slice(start,end);
-        if(end!==i)endRun();
-      }`,
+        ${scan('set_span', '(kinds[source.charCodeAt(i)]|0)').replace('i<n', 'i<length')}
+        if(!depth) {
+          const end=required_end(i,source.charCodeAt(i)|0,false);
+          run+=source.slice(start,end);
+          if(end!==i)endRun();
+        }`,
 );
-// A checkpoint is local to one search loop. Never reuse resized tables.
+// The host checks table identity and walks the ring. A failed replay only
+// rejects this slot; transitions count against one budget across all slots.
+const replay = body('join')
+  .replace(
+    'class_of(i)',
+    '(c=text.charCodeAt(i),c<singleUnits?latin1Class[c]:classAt(alphabet,text,i,text.length,c))',
+  )
+  .replace('step(prev,(cls&65535))', '(budget--,table[prev+(cls&CLASS_MASK)])')
+  .replace('65536', 'PAIR_BIT')
+  .replaceAll('return false;', 'break replay;')
+  .replace(/return ([^;]+);$/, 'if($1)return true;');
+assert(!/class_of|step\(|return (?!true;)/.test(replay));
 engine = edit(
   engine,
-  '    if (tail.table !== this.table',
-  '\n  }\n\n  searchForward',
+  '      let i = tail.pos[slot],',
+  '\n    }\n    return false;',
   `
-    if (tail.table !== this.table) return false;
-    const {alphabet, table}=this;
-    let prev=tail.state,i=tail.pos,c;
-    ${body('join').replace('class_of(i)', '(c=text.charCodeAt(i),c<256?alphabet.latin1Class[c]:classAt(alphabet,text,i,text.length,c))').replace('step(prev,(cls&65535))', 'table[prev+(cls&CLASS_MASK)]').replace('65536', 'PAIR_BIT')}`,
+      let i=tail.pos[slot],prev=tail.state[slot],c;
+      replay: { ${replay} }`,
 );
 // Inline the two window exits into the existing generated search loop.
 // On success retain 'a' for the match position; on failure advance q.
@@ -182,18 +188,18 @@ const fragment = body('window')
   .replace('return q;', '');
 assert(!/return|accepts/.test(fragment));
 fast = fast.replace(
-  'isTest && !notAscii && !wordRight',
+  'isTest && !isWide && !wordRight',
   body('enough')
     .slice(7, -1)
     .replace('test', 'isTest')
-    .replace('wide', 'notAscii')
+    .replace('wide', 'isWide')
     .replace('right', 'wordRight'),
 );
 fast = edit(
   fast,
-  '      : \`while(a>q-',
-  '    const onCandidate = (onHit) => {',
-  '      : \`' + fragment + '\`;',
+  '    : `while(a>q-',
+  '\n\n  // Global searches resume',
+  '    : `' + fragment + '`;',
 );
 for (const s of [api, fast, engine]) {
   assert(!s.includes('IS_SYNTAX_CHAR'));
@@ -210,11 +216,14 @@ for (const [file, markers] of [
     [
       'kinds[source.charCodeAt(i)]',
       'required_end(i,source.charCodeAt(i)',
-      'table[prev+(cls&CLASS_MASK)]',
+      'budget--,table[prev+(cls&CLASS_MASK)]',
+      'if(((i===pos)&&(prev===state)))return true;',
+      'requiredLiteral(source, ignoreCase, kinds, required_end)',
+      'requiredLiteral(pattern, ignoreCase, KIND, required_end)',
       'KIND, required_end,',
     ],
   ],
-  [fast, [fragment, 'testWindow = ((isTest&&!(notAscii))&&!(wordRight))']],
+  [fast, [fragment, 'isWindowEnough = ((isTest&&!(isWide))&&!(wordRight))']],
 ]) {
   for (const marker of markers) assert(file.includes(marker), 'Missing specialization: ' + marker);
 }

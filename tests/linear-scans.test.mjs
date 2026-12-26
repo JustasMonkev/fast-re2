@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 import RE2 from '../re2.js';
 
+function assertCpuBelow(start, limit) {
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < limit, `took ${(user + system) / 1000} ms of CPU time`);
+}
+
 test('global searches reuse a failed continuation instead of rescanning the suffix', () => {
   const text = 'a'.repeat(64_000);
   const re = new RE2('a.*[0-9]|a', 'g');
@@ -12,8 +17,7 @@ test('global searches reuse a failed continuation instead of rescanning the suff
   assert.equal(re.match(text).length, text.length);
   assert.equal(re.replace(text, '-'), '-'.repeat(text.length));
   assert.equal(re.split(text).length, text.length + 1);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 500_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 500_000);
   assert.deepEqual(re.match(text + '7'), [text + '7']);
 });
 
@@ -38,8 +42,7 @@ test('global exec, test and matchAll reuse failed continuations on strings', () 
   let emptyCount = 0;
   for (const _ of text.matchAll(new RE2('a.*[0-9]|', 'g'))) emptyCount++;
   assert.equal(emptyCount, text.length + 1);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 500_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 500_000);
   // Switching to a different string or adding a matching tail must never reuse stale checkpoints.
   assert.equal(re.exec(text + '7')[0], text + '7');
   re.lastIndex = 0;
@@ -68,8 +71,7 @@ test('a loop that steps over empty matches reuses failed continuations', () => {
       );
     }
   }
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 500_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 500_000);
 });
 
 test('non-DFA global patterns skip tail caching and manual lastIndex resets release cached strings', () => {
@@ -83,38 +85,32 @@ test('non-DFA global patterns skip tail caching and manual lastIndex resets rele
     const re = new RE2(pattern, 'g');
     for (let i = 0; i < 8000; i++) assert.equal(re.test(i & 1 ? first : second), true);
   }
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 100_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 100_000);
 
   const script = `
     const RE2 = require('./re2.js');
-    const measure = (fn) => {
+    const measure = (use) => {
       global.gc();
       global.gc();
       const before = process.memoryUsage().heapUsed;
-      const keep = fn();
+      const keep = [];
+      for (let i = 0; i < 20; i++) {
+        keep.push(use(Buffer.alloc(1_000_000, 97).toString('latin1')));
+      }
       global.gc();
       global.gc();
       return [process.memoryUsage().heapUsed - before, keep.length];
     };
-    const [afterReset] = measure(() => {
-      const list = [];
-      for (let i = 0; i < 20; i++) {
-        const re = new RE2('a.*[0-9]|a', 'g');
-        re.exec(Buffer.alloc(1_000_000, 97).toString('latin1'));
-        re.lastIndex = 0;
-        list.push(re);
-      }
-      return list;
+    const [afterReset] = measure((input) => {
+      const re = new RE2('a.*[0-9]|a', 'g');
+      re.exec(input);
+      re.lastIndex = 0;
+      return re;
     });
-    const [literalNoReset] = measure(() => {
-      const list = [];
-      for (let i = 0; i < 20; i++) {
-        const re = new RE2('a', 'g');
-        re.test(Buffer.alloc(1_000_000, 97).toString('latin1'));
-        list.push(re);
-      }
-      return list;
+    const [literalNoReset] = measure((input) => {
+      const re = new RE2('a', 'g');
+      re.test(input);
+      return re;
     });
     console.log(JSON.stringify({ afterReset, literalNoReset }));
   `;
@@ -144,8 +140,7 @@ test('global searches reuse multi-state periodic failed continuations', () => {
   let matchAllCount = 0;
   for (const _ of text.matchAll(re)) matchAllCount++;
   assert.equal(matchAllCount, text.length);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 500_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 500_000);
   // Parity check: odd count of 'a' before 'b' matches the whole run; even count leaves one 'a'.
   assert.deepEqual(re.match('aaaab'), ['a', 'aaab']);
   assert.deepEqual(re.match('aaaaab'), ['aaaaab']);
@@ -156,8 +151,7 @@ test('byte literal search bails out when the rare byte repeats throughout a Buff
   const repeated = Buffer.alloc(256_000, 64);
   const start = process.cpuUsage();
   for (let i = 0; i < 10; i++) assert.equal(re.test(repeated), false);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 50_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 50_000);
   const withHit = Buffer.concat([repeated, Buffer.from('aaaaaa@aaaaaaa')]);
   assert.equal(re.test(withHit), true);
   assert.equal(re.exec(withHit).index, repeated.length);
@@ -178,8 +172,7 @@ test('long bounded alternation with a small required class rejects quickly', () 
   const text = 'ab'.repeat(50_000);
   const start = process.cpuUsage();
   for (let i = 0; i < 20; i++) assert.equal(re.test(text), false);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 50_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 50_000);
   assert.equal(re.test(text + 'c'), true);
   assert.equal(re.test('ababababababababc'), true);
   assert.equal(re.test('abababababababab'), false);
@@ -220,8 +213,7 @@ for (const [pattern, method, makeText] of [
     const text = makeText();
     const start = process.cpuUsage();
     assert.equal(re[method](text), method === 'exec' ? null : false);
-    const { user, system } = process.cpuUsage(start);
-    assert.ok(user + system < 250_000, `took ${(user + system) / 1000} ms of CPU time`);
+    assertCpuBelow(start, 250_000);
   });
 }
 

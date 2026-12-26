@@ -1,9 +1,9 @@
 // Scalar kernels; string, byte and transition-table reads are host operations.
 // All positions are nonnegative JS indices, and class codes are at most 17 bits.
 pub mod kernels {
-    pub fn join(mut i: usize, pos: usize, mut prev: i64, state: i64,
+    pub fn join(mut i: usize, pos: usize, mut prev: i64, state: i64, budget: usize,
                 class_of: fn(usize) -> usize, step: fn(i64, usize) -> i64) -> bool {
-        if i > pos || pos - i > 64 { return false; }
+        if i > pos || pos - i > budget { return false; }
         while i < pos {
             let cls = class_of(i);
             prev = step(prev, cls & 65535);

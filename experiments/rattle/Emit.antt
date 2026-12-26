@@ -10,7 +10,7 @@ from Rattle.syntax.specs.Grammar use body
 from Rattle.syntax.specs.Input use from_source
 from Rattle.syntax.types use token-TokenKind, Eq, EqEq, Ne, AndAnd, OrOr, And, Or, Bang, Plus, Minus, PlusEq, MinusEq, Lt, Le, Gt, Ge
 from std.Option use some, none
-from std.Bool use true, false
+from std.Bool use false
 
 abbrev op : token-TokenKind → Text
 op Eq = text "="
@@ -49,8 +49,7 @@ emit (Ast.break none Ast.none) = text "break"
 emit (Ast.return (Ast.some x)) = text "return " ++ emit x
 emit (Ast.if_else c consequent Ast.none) = text "if(" ++ emit c ++ text "){" ++ emit consequent ++ text "}"
 emit (Ast.while none c xs) = text "while(" ++ emit c ++ text "){" ++ emit xs ++ text "}"
-emit (Ast.evaluate x true) = emit x ++ text ";"
-emit (Ast.evaluate x false) = emit x ++ text ";"
+emit (Ast.evaluate x _) = emit x ++ text ";"
 emit (Ast.let_statement p Ast.none (Ast.some value) Ast.none) =
     text "let " ++ emit p ++ text "=" ++ emit value ++ text ";"
 emit _ = text "@"

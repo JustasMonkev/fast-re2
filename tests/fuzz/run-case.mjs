@@ -2,7 +2,7 @@
 
 import { isUtf8 } from 'node:buffer';
 
-import { COSMETIC, SURFACE } from './surface.mjs';
+import { COSMETIC, INSTANCE, SET_INSTANCE, SURFACE } from './surface.mjs';
 
 const hex = (view) =>
   Buffer.from(view.buffer ?? view, view.byteOffset ?? 0, view.byteLength).toString('hex');
@@ -131,9 +131,9 @@ export function materialize(spec, RE2, log) {
     }
     case 'function': {
       const replacer = function (...args) {
-        if (log.length < 200) {
+        if (++log.count <= 200) {
           const self = this === globalThis ? '' : `this=${show(this)} `;
-          log.push(self + show(args, log.input));
+          log.calls.push(self + show(args, log.input));
         }
         if (spec.returns.k === 'echo') return `<${String(args[0])}>`;
         const value = materialize(spec.returns, RE2, log);
@@ -182,20 +182,6 @@ const CALLS = {
   'String.matchAll': (re, [text]) => collect(S.matchAll.call(text, re)),
 };
 
-const PROPERTIES = [
-  'source',
-  'flags',
-  'internalSource',
-  'global',
-  'ignoreCase',
-  'multiline',
-  'dotAll',
-  'unicode',
-  'sticky',
-  'hasIndices',
-  'lastIndex',
-];
-
 const isHigh = (c) => c >= 0xd800 && c < 0xdc00;
 const isLow = (c) => c >= 0xdc00 && c < 0xe000;
 
@@ -223,7 +209,7 @@ function runRegex(RE2, spec, out) {
     out.push({ op: 'construct', threw });
     return;
   }
-  out.push({ op: 'construct', value: PROPERTIES.map((p) => `${p}=${show(re[p])}`).join(' ') });
+  out.push({ op: 'construct', value: INSTANCE.map((p) => `${p}=${show(re[p])}`).join(' ') });
   out.push({ op: 'toString', value: show(String(re)) });
 
   // One spec object is one value: calling twice with it passes the identical string or Buffer,
@@ -253,8 +239,7 @@ function runRegex(RE2, spec, out) {
       if (step.times > 20) record.hot = true;
       if (insidePair(text, re.lastIndex)) midPair = true;
       if (midPair) record.midPair = true;
-      const log = [];
-      log.input = text;
+      const log = { input: text, count: 0, calls: [] };
       try {
         const args = [text];
         if (step.replacer) args.push(materialize(step.replacer, RE2, log));
@@ -264,7 +249,10 @@ function runRegex(RE2, spec, out) {
       } catch (error) {
         record.threw = describeError(error);
       }
-      if (log.length) record.calls = log.join('\n');
+      if (log.count) {
+        const total = log.count > log.calls.length ? `${log.count} total: ` : '';
+        record.calls = total + log.calls.join('\n');
+      }
       record.lastIndex = show(re.lastIndex);
       out.push(record);
     }
@@ -304,8 +292,7 @@ function runSet(RE2, spec, out) {
     out.push({ op: 'Set', threw });
     return;
   }
-  const properties = ['size', 'source', 'sources', 'flags', 'anchor', 'maxMem'];
-  out.push({ op: 'Set', value: properties.map((p) => `${p}=${show(set[p])}`).join(' ') });
+  out.push({ op: 'Set', value: SET_INSTANCE.map((p) => `${p}=${show(set[p])}`).join(' ') });
   out.push({ op: 'Set.toString', value: show(String(set)) });
   for (const textSpec of spec.texts) {
     for (const method of ['test', 'match', 'test']) {

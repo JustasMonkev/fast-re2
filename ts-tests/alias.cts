@@ -1,6 +1,6 @@
 // The types when the package is installed under the name of the original:
 //   "re2": "npm:fast-re2"
-// tsconfig.json maps the name; tests/package.test.mjs checks that it is there.
+// tsconfig.json maps the name.
 import RE2 = require('re2');
 
 const re: RE2 = new RE2('a', 'g');

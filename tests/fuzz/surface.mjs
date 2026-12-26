@@ -16,14 +16,13 @@ const descriptor = (object, name) => {
 
 const attempt = (f) => {
   try {
-    return f();
+    return { value: f() };
   } catch (error) {
-    return `${error.name}: ${error.message}`;
+    return { threw: `${error.name}: ${error.message}` };
   }
 };
 
 const strictAssign = (object, name, value) => {
-  'use strict';
   object[name] = value;
   return object[name];
 };
@@ -50,7 +49,7 @@ const withLevel = (R, level, f) => {
   }
 };
 
-const INSTANCE = [
+export const INSTANCE = [
   'source',
   'flags',
   'internalSource',
@@ -63,6 +62,7 @@ const INSTANCE = [
   'hasIndices',
   'lastIndex',
 ];
+export const SET_INSTANCE = ['size', 'source', 'sources', 'flags', 'anchor', 'maxMem'];
 const METHODS = ['exec', 'test', 'match', 'replace', 'search', 'split', 'toString'];
 const SYMBOLS = ['match', 'search', 'replace', 'split', 'matchAll'];
 
@@ -289,12 +289,12 @@ export const SURFACE = [
     'replacer throws',
     (R) => {
       const re = new R('a', 'g');
-      const error = attempt(() =>
+      const result = attempt(() =>
         'aba'.replace(re, () => {
           throw new RangeError('stop');
         }),
       );
-      return [error, re.lastIndex, 'aba'.replace(re, 'x')];
+      return [result, re.lastIndex, 'aba'.replace(re, 'x')];
     },
   ],
   [
@@ -328,7 +328,7 @@ export const SURFACE = [
       return [set.sources, set.sources === set.sources, set.size];
     },
   ],
-  ...['size', 'source', 'sources', 'flags', 'anchor', 'maxMem'].map((name) => [
+  ...SET_INSTANCE.map((name) => [
     `Set instance.${name}`,
     (R) => {
       const set = new R.Set(['a']);
