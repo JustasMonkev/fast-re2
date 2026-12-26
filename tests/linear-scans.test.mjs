@@ -400,3 +400,29 @@ test('Unicode class repetitions on Buffers avoid byte-level DFA thrashing', () =
   assert.equal(word.test(large), true);
   assert.equal(word.search(large), 1024);
 });
+
+test('a class that a pattern uses many times is merged into its alphabet once', () => {
+  const source = Array(80).fill('\\p{Lu}\\p{Ll}+').join(' ');
+  const hit = Array(80).fill('Žalias').join(' ');
+  const { flat } = Array.prototype;
+  let longest = 0;
+  // The ranges of all classes are joined before they are sorted, which was the slow part.
+  Array.prototype.flat = function (...args) {
+    const joined = flat.apply(this, args);
+    longest = Math.max(longest, joined.length);
+    return joined;
+  };
+  try {
+    const re = new RE2(source);
+    assert.equal(re.test(hit), true);
+    assert.equal(re.test(hit.replace('Ž', 'ž')), false);
+    assert.equal(re.test(Buffer.from(hit)), true);
+    assert.deepEqual([...re.exec(`- ${hit}`)], [hit]);
+  } finally {
+    Array.prototype.flat = flat;
+  }
+  // The two classes have some 2600 bounds between them. Without generated code there is no need to
+  // join any.
+  assert.ok(longest > 0 || process.env.FAST_RE2_CODEGEN === '0');
+  assert.ok(longest < 10_000, `${longest} bounds were joined`);
+});
