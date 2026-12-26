@@ -84,8 +84,9 @@ long as the rest of the text, it reads the rest backward to learn where another 
 follow, and later searches stop where none can. For example, `/\*[\s\S]*?\*/|[/*]` and
 `a(?:a{9})*b|a` then take linear time in a loop.
 
-This does not guarantee linear time for every loop. `exec()` and `test()` loops over a Buffer do not
-share this work, and patterns that repeat something that can be empty at least twice, such as
+This does not guarantee linear time for every loop. A Buffer can change between two calls of `exec()`
+or `test()`, so these compare the rest of it with a copy each time, or search it again if it is longer
+than 16 MB. Patterns that repeat something that can be empty at least twice, such as
 `(?:\w*,?){3,}!|\w`, still read on to choose their match. If both the pattern and a long text come
 from users, use `test()`, `search()` or a single `exec()`, or limit the length of the text.
 
