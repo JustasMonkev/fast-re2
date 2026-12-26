@@ -215,6 +215,94 @@ test('a loop finds the same matches as searches that share nothing', () => {
   }
 });
 
+test('exec and test loops over a Buffer do not search the rest of it for every match', () => {
+  const buffer = Buffer.from('<ab '.repeat(40_000));
+  const start = process.cpuUsage();
+  for (const pattern of ['<[^>]*>|<|\\w+', '<([^>]*)>|<|\\w+']) {
+    const re = new RE2(pattern, 'g');
+    let count = 0;
+    while (re.test(buffer)) count++;
+    assert.equal(count, 80_000);
+    // A new view for every call, as of a Uint8Array
+    for (count = 0; re.exec(new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.length));)
+      count++;
+    assert.equal(count, 80_000);
+  }
+  assertCpuBelow(start, 2_000_000);
+});
+
+test('a loop over a Buffer sees every change of its bytes', () => {
+  const size = 4000;
+  for (const memory of [new ArrayBuffer(size + 8), new SharedArrayBuffer(size + 8)]) {
+    const bytes = new Uint8Array(memory, 8);
+    for (const input of [Buffer.from(memory, 8), bytes]) {
+      const re = new RE2('<[^>]*>|<|\\w', 'g');
+      const next = () => {
+        const match = re.exec(input);
+        return [match.index, match[0].length];
+      };
+      const begin = () => {
+        bytes.fill(60);
+        re.lastIndex = 0;
+        // Long enough for the loop to rely on a copy of the bytes.
+        for (let i = 0; i < 100; i++) assert.deepEqual(next(), [i, 1]);
+      };
+      begin();
+      // Changes behind the loop do not matter, those at the end of the text do.
+      bytes[3] = 62;
+      assert.deepEqual(next(), [100, 1]);
+      bytes[size - 1] = 62;
+      assert.deepEqual(next(), [101, size - 101]);
+
+      begin();
+      bytes[2000] = 62;
+      assert.equal(re.test(input), true);
+      assert.equal(re.lastIndex, 2001);
+      assert.deepEqual(next(), [2001, 1]);
+      // Going back to where the bytes are as they were, then to before the copy
+      bytes[2000] = 60;
+      for (const at of [500, 50, 0, 1]) {
+        re.lastIndex = at;
+        for (let i = at; i < at + 100; i++) assert.deepEqual(next(), [i, 1]);
+      }
+
+      begin();
+      const other = Buffer.alloc(size, 60);
+      other[size - 1] = 62;
+      assert.equal(re.exec(other)[0].length, size - 100);
+    }
+  }
+});
+
+test('a loop over a Buffer keeps neither the Buffer nor a copy once it ends', () => {
+  const script = `
+    const RE2 = require('./re2.js');
+    const used = () => {
+      global.gc();
+      global.gc();
+      const { heapUsed, arrayBuffers } = process.memoryUsage();
+      return heapUsed + arrayBuffers;
+    };
+    const loop = (length) => {
+      const input = Buffer.alloc(length, 97);
+      const re = new RE2('a[^!]*!|a', 'g');
+      for (let i = 0; i < 5; i++) re.exec(input);
+      re.lastIndex = length - 100;
+      while (re.exec(input));
+      return re;
+    };
+    loop(1000);
+    const before = used();
+    const keep = Array.from({ length: 8 }, () => loop(4_000_000));
+    console.log(used() - before, keep.length);
+  `;
+  const retained = execFileSync(process.execPath, ['--expose-gc', '-e', script], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    encoding: 'utf8',
+  });
+  assert.ok(parseInt(retained) < 10 << 20, `retained ${parseInt(retained)} bytes`);
+});
+
 test('byte literal search bails out when the rare byte repeats throughout a Buffer', () => {
   const re = new RE2('aaaaaa@aaaaaaa');
   const repeated = Buffer.alloc(256_000, 64);
