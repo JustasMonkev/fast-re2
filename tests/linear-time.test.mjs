@@ -124,3 +124,84 @@ test('texts cost about the same with few or many Chinese terms in a set', () => 
     many = cost(3000);
   assert.ok(many < Math.max(few, 2) * 20, `${few} ms, then ${many} ms`);
 });
+
+// A tokenizer asks each rule for a match at one position after the other. No rule may read the rest
+// of the text for that, neither to find one of its literals nor to see that it is missing.
+const RULES = [
+  '\\s+',
+  '//[^\\n]*',
+  '/\\*[\\s\\S]*?\\*/',
+  '<!--([\\s\\S]*?)-->',
+  '\\[([^\\]]+)\\]: (\\S+)',
+  '\\d+\\.\\d+',
+  '(\\w+)=>',
+  '=>',
+  '\\w+',
+  '[^\\w\\s]',
+];
+const TOKENIZERS = {
+  'sticky exec': (text) => {
+    const rules = RULES.map((rule) => new RE2(rule, 'y'));
+    let tokens = 0;
+    for (let at = 0; at < text.length; ++tokens)
+      at = rules.find((re) => ((re.lastIndex = at), re.exec(text))).lastIndex;
+    return tokens;
+  },
+};
+for (const method of ['exec', 'test', 'match', 'replace', 'search'])
+  TOKENIZERS[`^ and slice, ${method}`] = (text) => {
+    const rules = RULES.map((rule) => new RE2(`^(?:${rule})`));
+    const matches = {
+      replace: (re, rest) => re.replace(rest, '') !== rest,
+      search: (re, rest) => re.search(rest) === 0,
+    }[method];
+    let tokens = 0;
+    for (let rest = text; rest; ++tokens) {
+      const rule = rules.find((re) => (matches ? matches(re, rest) : re[method](rest)));
+      rest = rest.slice(rule.exec(rest)[0].length);
+    }
+    return tokens;
+  };
+TOKENIZERS['^ and subarray of a Buffer'] = (text) => {
+  const rules = RULES.map((rule) => new RE2(`^(?:${rule})`));
+  let tokens = 0;
+  for (let rest = Buffer.from(text); rest.length; ++tokens)
+    rest = rest.subarray(rules.find((re) => re.test(rest)).exec(rest)[0].length);
+  return tokens;
+};
+
+// Count how far the literal searches travel. A short timing sample can be zero on Windows,
+// and the tokenizer's own work can drown out a search that keeps reading the entire suffix.
+function searchDistance(run) {
+  let distance = 0;
+  const strings = String.prototype.indexOf,
+    bytes = Buffer.prototype.indexOf;
+  const measure = (indexOf) =>
+    function (needle, from = 0, ...rest) {
+      const at = indexOf.call(this, needle, from, ...rest);
+      distance += Math.max(0, (at < 0 ? this.length : at) - from);
+      return at;
+    };
+  try {
+    String.prototype.indexOf = measure(strings);
+    Buffer.prototype.indexOf = measure(bytes);
+    run();
+  } finally {
+    String.prototype.indexOf = strings;
+    Buffer.prototype.indexOf = bytes;
+  }
+  return distance;
+}
+
+for (const [name, tokenize] of Object.entries(TOKENIZERS)) {
+  test(`a tokenizer's literal searches grow at most linearly: ${name}`, () => {
+    const line = 'const total = [a](3, beta) / <b> 12;\n';
+    const lineTokens = tokenize(line);
+    const cost = (n) =>
+      searchDistance(() => assert.equal(tokenize(line.repeat(n)), n * lineTokens));
+    const small = cost(128),
+      large = cost(512);
+    // Four times the text: scanning each remaining suffix would cost 16 times as much.
+    assert.ok(large <= 8 * small, `${small} units, then ${large}`);
+  });
+}
