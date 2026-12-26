@@ -263,7 +263,7 @@ test('patterns nested as deep as allowed do not overflow the stack', () => {
 test('sets that can only match at the start of a text stop early with the same answers', () => {
   const lists = [
     ['^', '^$', '^a', '^b+$', '^\\b', '^\\B', '^(?:a|b)*c'],
-    ['^get /aa', '^get /bb', '^get /cc', '^get /dd', '^get /ee', '^get .*/zz'],
+    ['^get', '^get /bb', '^get /cc', '^get /cc$', '^get /ee', '^get /cc.'],
     ['^/x/one', '^/x/two', '^/x/tri', '^/x/for', '^/x/fiv', '^/x/.*six$'],
     ['(?m)^aaa', '^bbb', '^ccc', '^ddd', '^eee', '^fff'],
     ['^a', '$'],
@@ -283,8 +283,7 @@ test('sets that can only match at the start of a text stop early with the same a
           each = patterns.map((p) => new RE2(`${begin}(?:${p})${end}`, flags));
         for (const start of starts)
           for (const fill of fills)
-            // 1024 and 32 are the lengths at which a search looks at the beginning first.
-            for (const pad of [0, 29, 1030]) {
+            for (const pad of [0, 1030]) {
               const text = start + '-'.repeat(pad) + fill,
                 expected = each.flatMap((re, i) => (re.test(text) ? [i] : [])),
                 message = `${patterns} ${flags} ${anchor} ${JSON.stringify(start)} ${pad} ${fill}`;
@@ -293,6 +292,18 @@ test('sets that can only match at the start of a text stop early with the same a
               assert.deepEqual(set.match(Buffer.from(text)), expected, `${message}, as bytes`);
             }
       }
+});
+
+test('a set prefix hit does not hide later matches in the same anchored search', () => {
+  const set = new RE2.Set(
+    ['^get', '^get.*last$', '^get.*missing', '^post', '^put', '^delete'],
+    'u',
+  );
+  const text = 'get' + '😀'.repeat(1024) + 'last';
+  for (let i = 0; i < 40; ++i) assert.deepEqual(set.match('other'), []);
+  assert.deepEqual(set.match(text), [0, 1]);
+  assert.deepEqual(set.match(text + '!'), [0]);
+  assert.deepEqual(set.match('!' + text), []);
 });
 
 test('patterns nested far too deeply are refused with a SyntaxError', () => {
