@@ -761,6 +761,22 @@ test(
   },
 );
 
+test('a cached run scanner keeps the position adjusted past a surrogate pair', () => {
+  for (const text of ['😀abcdefghijklmno', '😀abcdefghijklmnop']) {
+    const re = new RE2('([a-z]{8})', 'g');
+    re.exec(''); // Install the scanner before entering the pair.
+    re.lastIndex = 1;
+    const first = re.exec(text);
+    assert.deepEqual([first.index, first[1], re.lastIndex], [1, 'abcdefgh', 9]);
+    if (text.endsWith('p')) {
+      const second = re.exec(text);
+      assert.deepEqual([second.index, second[1], re.lastIndex], [9, 'ijklmnop', 17]);
+    }
+    assert.equal(re.exec(text), null);
+    assert.equal(re.lastIndex, 0);
+  }
+});
+
 test('a group around a long run is the match, and other groups stay unset', () => {
   const id = 'abcdef0123',
     text = `x ${id}, ${id}é`;
