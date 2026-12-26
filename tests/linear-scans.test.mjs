@@ -804,26 +804,34 @@ test('a group around a long run is the match, and other groups stay unset', () =
   assert.deepEqual([...sticky.exec(text)], [id, id]);
 });
 
-test('a search in a Buffer goes on at the text that every match begins with', () => {
+test('a Buffer search skips the bytes between literal prefixes', () => {
   const line = '2024-01-02 INFO user=alice@example.com path=/api/v1/items took 153ms "ok done"\n',
     hit = '2024-01-02 ERROR code=503 host=db-7\n',
-    buf = Buffer.from((line.repeat(13_000) + hit).repeat(4));
-  const start = process.cpuUsage();
+    input = Buffer.from((line.repeat(500) + hit).repeat(4));
+  // Count individual byte reads by the matcher, not bytes skipped by Buffer.indexOf().
+  let reads = 0;
+  const buf = new Proxy(input, {
+    get(target, key) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+      const value = target[key];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
   for (const [source, count] of [
     ['ERROR (code|status)=5\\d\\d', 4],
     ['ERROR (code|status)=5\\d\\d\\b', 4],
     ['ERROR (code|status)=4\\d\\d', 0],
   ]) {
-    for (let round = 0; round < 25; round++) {
-      const re = new RE2(source, 'g');
-      let found = 0;
-      while (re.test(buf)) found++;
-      assert.equal(found, count);
-      assert.equal(new RE2(source).search(buf), count ? buf.indexOf('ERROR') : -1);
-      assert.equal(new RE2(source).test(buf), count > 0);
-    }
+    reads = 0;
+    const re = new RE2(source, 'g');
+    let found = 0;
+    while (re.test(buf)) found++;
+    assert.equal(found, count);
+    assert.equal(new RE2(source).search(buf), count ? input.indexOf('ERROR') : -1);
+    assert.equal(new RE2(source).test(buf), count > 0);
+    // Each gap alone is over 39,000 bytes. Only the four candidates need a close look.
+    assert.ok(reads < 2_000, `${source}: read ${reads} bytes`);
   }
-  assertCpuBelow(start, 200_000);
 });
 
 test('the text that every match begins with is found at any place and in cut Buffers', () => {
