@@ -3,7 +3,12 @@
 
 // Everything but this file is loaded on first need: a literal pattern needs no parser, and many
 // patterns never need the engine.
-let cachedUtilTypes, cachedParseLib, cachedFastLib, cachedSetClass, cachedFastMethods;
+let cachedUtilTypes,
+  cachedParseLib,
+  cachedMemoLib,
+  cachedFastLib,
+  cachedSetClass,
+  cachedFastMethods;
 
 // A script timeout (node:vm) can stop the first load half-way and leave a module without its
 // exports in require.cache. Retry only that dependency, not an importer still being evaluated.
@@ -15,9 +20,12 @@ const loadOwnModule = (file, load) => {
 const utilTypes = () => (cachedUtilTypes ??= require('node:util').types),
   parseLib = () =>
     (cachedParseLib ??= loadOwnModule('./lib/parse.js', () => require('./lib/parse.js'))),
+  memoLib = () =>
+    (cachedMemoLib ??= loadOwnModule('./lib/memo.js', () => require('./lib/memo.js'))),
   // Both fast.js and engine.js take the parser's functions when they load.
   fastLib = () => (
     parseLib(),
+    memoLib(),
     (cachedFastLib ??= loadOwnModule('./lib/fast.js', () => require('./lib/fast.js')))
   ),
   fastMethods = () => (cachedFastMethods ??= fastLib().bindRE2(privateAccess, RE2));
@@ -251,10 +259,6 @@ function makeFoldedFind(literal) {
   };
 }
 
-// test() remembers its last answer for subjects in this range of lengths: comparing shorter ones
-// costs as much as searching them, and longer ones should not be kept alive.
-const MEMO_MIN_LENGTH = SHORT_TEXT + 1,
-  MEMO_MAX_LENGTH = 1 << 18;
 // When the rare part of a literal is worth a search of its own, and after how many false starts
 // that search gives up. The rarities are those of rarity().
 const MIN_KEYED_LITERAL = 5,
@@ -276,10 +280,10 @@ function makeLiteralTest(literal) {
       keyRarity <= MAX_KEY_RARITY &&
       rarity(literal.charCodeAt(0)) > keyRarity + MIN_RARITY_GAIN,
     key = literal.slice(keyAt, keyAt + 8);
-  let lastText = null,
+  let entry = null,
     lastResult = false;
   return (text) => {
-    if (text === lastText) return lastResult;
+    if (text === entry?.text) return lastResult;
     let found = false;
     if (useKey) {
       let at = keyAt;
@@ -294,8 +298,9 @@ function makeLiteralTest(literal) {
       }
       if (!found && at >= 0) found = text.indexOf(literal, at - keyAt) >= 0;
     } else found = text.includes(literal);
-    if (text.length >= MEMO_MIN_LENGTH && text.length <= MEMO_MAX_LENGTH) {
-      lastText = text;
+    // Comparing shorter texts costs as much as searching them.
+    if (text.length > SHORT_TEXT) {
+      entry = memoLib().rememberText(text, entry);
       lastResult = found;
     }
     return found;
