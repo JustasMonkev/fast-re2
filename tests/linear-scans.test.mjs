@@ -732,3 +732,58 @@ test('a search back from $ respects lastIndex, multiline and \\z', () => {
   assert.equal(new RE2(/(\w+)\.(txt|log)$/y).exec(text), null);
   assert.equal(new RE2('(\\w+)\\.(txt|log)\\z', 'm').exec(text).index, 806);
 });
+
+test(
+  'long runs are found without reading them again from every start, whatever the call',
+  { skip: process.env.FAST_RE2_CODEGEN === '0' },
+  () => {
+    const line = '2026-12-11 10:10:01 INFO worker-7 GET /api/v1/users/9123/file.txt took 91ms\n',
+      token = 'ab12'.repeat(10);
+    // Separate strings, so that no answer can be remembered from the call before.
+    const texts = Array.from({ length: 5 }, (_, i) =>
+      Buffer.from(`${line.repeat(13_000)}${i} ${token}`).toString('latin1'),
+    );
+    const at = texts[0].length - token.length,
+      start = process.cpuUsage();
+    for (const source of ['[A-Za-z0-9]{32,}', '([A-Za-z0-9]{32,})', '\\b(?<id>[a-z0-9]{40})\\b'])
+      for (const flags of ['', 'g'])
+        for (const text of texts) {
+          const re = new RE2(source, flags);
+          assert.equal(re.exec(text).index, at);
+          re.lastIndex = 0;
+          assert.equal(re.test(text), true);
+          assert.equal(re.match(text)[0], token);
+          assert.equal(re.search(text), at);
+          assert.equal(re.replace(text, '').length, at);
+          assert.equal(re.split(text)[0].length, at);
+        }
+    assertCpuBelow(start, 400_000);
+  },
+);
+
+test('a group around a long run is the match, and other groups stay unset', () => {
+  const id = 'abcdef0123',
+    text = `x ${id}, ${id}é`;
+  const re = new RE2('(z){0}\\b(?<id>[a-z0-9]{8,10})\\b', 'g');
+  for (const input of [text, Buffer.from(text)]) {
+    re.lastIndex = 0;
+    for (const index of [2, 14]) {
+      const match = re.exec(input);
+      assert.deepEqual(
+        [match.index, ...match.map((v) => v && String(v))],
+        [index, id, undefined, id],
+      );
+      assert.equal(String(match.groups.id), id);
+      if (typeof input !== 'string') assert.notEqual(match[0], match[2]);
+    }
+    assert.equal(re.exec(input), null);
+    assert.equal(re.lastIndex, 0);
+  }
+  assert.equal(re.replace(text, '<$2$1>'), `x <${id}>, <${id}>é`);
+  assert.deepEqual(re.split(text), ['x ', undefined, id, ', ', undefined, id, 'é']);
+  assert.deepEqual(new RE2('([a-z0-9]{8,}?)', 'd').exec(text).indices[1], [2, 10]);
+  const sticky = new RE2('([a-z0-9]{8,})', 'y');
+  assert.equal(sticky.exec(text), null);
+  sticky.lastIndex = 2;
+  assert.deepEqual([...sticky.exec(text)], [id, id]);
+});
