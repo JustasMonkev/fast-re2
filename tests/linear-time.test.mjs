@@ -51,6 +51,26 @@ for (const [pattern, text] of HARD) {
   });
 }
 
+test('a set that can only match at the start of a text does not read all of it', () => {
+  const text = 'POST body line x '.repeat(250_000);
+  const names = Array.from({ length: 50 }, (_, i) => `/api/v${i}/items`);
+  const calls = (patterns, anchor, subject) => {
+    const set = new RE2.Set(patterns, 'u', { anchor });
+    for (let i = 0; i < 40; ++i) {
+      assert.equal(set.test(subject), false);
+      assert.deepEqual(set.match(subject), []);
+    }
+    return best(() => {
+      for (let i = 0; i < 100; ++i) set.match(subject);
+    });
+  };
+  const caret = names.map((name) => '^' + name);
+  // Reading 4 MB 100 times takes tens of milliseconds at least.
+  assert.ok(calls(caret, 'unanchored', text) < 20);
+  assert.ok(calls(names, 'start', text) < 20);
+  assert.ok(calls(caret, 'unanchored', Buffer.from(text)) < 20);
+});
+
 test('very large automata stay within bounds', () => {
   // The DFA of this pattern has 2^30 states; only a bounded number may be kept.
   const source = '(?:a|b)*a(?:a|b){30}c';

@@ -260,6 +260,41 @@ test('patterns nested as deep as allowed do not overflow the stack', () => {
   assert.deepEqual(new RE2.Set(words(300)).match('baaa'), [0, 1, 2]);
 });
 
+test('sets that can only match at the start of a text stop early with the same answers', () => {
+  const lists = [
+    ['^', '^$', '^a', '^b+$', '^\\b', '^\\B', '^(?:a|b)*c'],
+    ['^get /aa', '^get /bb', '^get /cc', '^get /dd', '^get /ee', '^get .*/zz'],
+    ['^/x/one', '^/x/two', '^/x/tri', '^/x/for', '^/x/fiv', '^/x/.*six$'],
+    ['(?m)^aaa', '^bbb', '^ccc', '^ddd', '^eee', '^fff'],
+    ['^a', '$'],
+    ['^a', '^b|c'],
+    ['^a', '\\bb'],
+    ['^a', '^b', ''],
+    ['^é1', '^é2', '^\\n+b', '^中.*文'],
+  ];
+  const starts = ['', 'a', 'bbb', 'c', 'get /cc', 'get /q', '/x/two', '/x/', 'é2', '\n\nb', '中'],
+    fills = ['', '\naaa', ' b', '/zz', ' six', '文', '.', '\ud83d\ude00'];
+  for (const patterns of lists)
+    for (const flags of ['u', 'mu', 'iu'])
+      for (const anchor of ['unanchored', 'start', 'both']) {
+        const set = new RE2.Set(patterns, flags, { anchor }),
+          begin = anchor === 'unanchored' ? '' : '\\A',
+          end = anchor === 'both' ? '\\z' : '',
+          each = patterns.map((p) => new RE2(`${begin}(?:${p})${end}`, flags));
+        for (const start of starts)
+          for (const fill of fills)
+            // 1024 and 32 are the lengths at which a search looks at the beginning first.
+            for (const pad of [0, 29, 1030]) {
+              const text = start + '-'.repeat(pad) + fill,
+                expected = each.flatMap((re, i) => (re.test(text) ? [i] : [])),
+                message = `${patterns} ${flags} ${anchor} ${JSON.stringify(start)} ${pad} ${fill}`;
+              assert.deepEqual(set.match(text), expected, message);
+              assert.equal(set.test(text), expected.length > 0, message);
+              assert.deepEqual(set.match(Buffer.from(text)), expected, `${message}, as bytes`);
+            }
+      }
+});
+
 test('patterns nested far too deeply are refused with a SyntaxError', () => {
   const nested = '(?:'.repeat(20_000) + 'a' + 'b)?'.repeat(20_000);
   const tooDeep = { name: 'SyntaxError', message: 'pattern nests too deeply' };
