@@ -146,6 +146,75 @@ test('global searches reuse multi-state periodic failed continuations', () => {
   assert.deepEqual(re.match('aaaaab'), ['aaaaab']);
 });
 
+// Searches that go on in vain after every match, from states that take long or never to agree.
+for (const [pattern, part] of [
+  ['/\\*[\\s\\S]*?\\*/|[/*]', 'src/*.js, lib/*.ts; '],
+  ['\\[([^\\]]*)\\]\\(([^)]*)\\)|\\[', '- [ ](todo item number one\n'],
+  ['<!--\\[if[\\s\\S]*?\\]>[\\s\\S]*?<!\\[endif\\]-->|<!--', '<!--[if IE]> x '],
+  ['(?:\\d{1,3}\\.){3,}\\d+:|\\d+', '10.'],
+  ['a(?:a{9})*b|a', 'a'],
+  ['é(?:é{9})*😀|é', 'é'],
+]) {
+  test(`loops do not read the rest of the text for every match: ${pattern}`, () => {
+    const text = part.repeat(200_000 / part.length);
+    const re = new RE2(pattern, 'g');
+    const start = process.cpuUsage();
+    const { length } = re.match(text);
+    assert.ok(length > 7000);
+    assert.ok(re.split(text).length > length);
+    let count = 0;
+    re.replace(text, () => count++);
+    assert.equal(count, length);
+    for (count = 0; re.exec(text);) count++;
+    assert.equal(count, length);
+    for (count = 0; re.test(text);) count++;
+    assert.equal(count, length);
+    assertCpuBelow(start, 1_000_000);
+  });
+}
+
+test('an exec loop over more than 2^20 characters does not start over at every match', () => {
+  const text = 'a'.repeat((1 << 20) + 10);
+  const re = new RE2('a.*[0-9]|a', 'g');
+  const start = process.cpuUsage();
+  for (let i = 0; i < 5000; i++) assert.equal(re.exec(text).index, i);
+  assertCpuBelow(start, 1_000_000);
+});
+
+test('a loop finds the same matches as searches that share nothing', () => {
+  let seed = 1;
+  const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const makeText = (chars, last) => {
+    let text = 'xxxx';
+    while (text.length < 2500) text += chars[random(chars.length)];
+    return text + last + text.slice(0, 1200);
+  };
+  // Every x reads the whole text in vain, so what the rest of it allows is known from the third on.
+  for (const [pattern, flags, chars, last] of [
+    ['a[^z]*z|.', 'g', ['a', 'b', '\n'], 'z'],
+    ['a(?:a{9})*b|a', 'g', ['a'], 'b'],
+    // Pairs and lone surrogates, also where a block of the backward reading starts.
+    ['😀(?:é|😀)*z|[^a]', 'gu', ['😀', '😀', 'é', 'é', '\ud83d', '\ude00', 'a'], '😀é😀é😀z'],
+    // Assertions that depend on a neighbour, on the end of a line or on the end of the text.
+    ['a[^z]*\\bz\\b|\\w', 'g', ['a', 'b', ' ', '-'], ' z '],
+    ['a[^z]*\\Bz$|b$|a', 'gm', ['a', 'b', '\n'], 'bz\n'],
+    ['(a)[^z]*[ac]$|(a)|', 'g', ['a', 'c'], 'z'],
+    ['a[ab]*a[ab]{8}z|a|b', 'g', ['a', 'b'], 'z'],
+  ].map(([pattern, ...rest]) => [`x[^!]*!|x|${pattern}`, ...rest])) {
+    const text = makeText(chars, last),
+      looping = new RE2(pattern, flags),
+      single = new RE2(pattern, flags);
+    for (let match; (match = looping.exec(text));) {
+      const from = single.lastIndex;
+      // Going to 0 drops what is known about the text.
+      single.lastIndex = 0;
+      single.lastIndex = from;
+      assert.deepEqual(match, single.exec(text), `${pattern} from ${from}`);
+      if (!match[0]) single.lastIndex = ++looping.lastIndex;
+    }
+  }
+});
+
 test('byte literal search bails out when the rare byte repeats throughout a Buffer', () => {
   const re = new RE2('aaaaaa@aaaaaaa');
   const repeated = Buffer.alloc(256_000, 64);
