@@ -1204,3 +1204,10 @@ test('patterns of a set that share loops in front are still told apart', () => {
   const loops = Array.from({ length: 130 }, (_, i) => '(?:a*b)?'.repeat(i) + 'c');
   assert.equal(new RE2.Set(loops, 'u', { anchor: 'both' }).match('abc').length, 129);
 });
+
+test('a set compares a literal that has been compiled with one that has not', () => {
+  const set = new RE2.Set(['a|ω|[Ω]', '', 'a|']);
+  assert.deepEqual(set.match(''), [1, 2]);
+  assert.deepEqual(set.match(Buffer.from('')), [1, 2]);
+  assert.deepEqual(set.match(Buffer.from('ω')), [0, 1, 2]);
+});
