@@ -652,3 +652,83 @@ test('long fixed repeats find what a RegExp finds', () => {
         }
     }
 });
+
+test('a search for an unbounded match before $ does not read the whole text', () => {
+  const line = '2026-12-11 10:10:01 INFO worker-7 GET /api/v1/users/9123/file.txt took 91ms\n';
+  // Separate strings, so that no answer can be remembered from the call before.
+  const texts = Array.from({ length: 20 }, (_, i) =>
+    Buffer.from(`${line.repeat(13_000)}${i} a.log`).toString('latin1'),
+  );
+  const file = new RE2(/(\w+)\.(txt|log|gz)$/),
+    words = new RE2(/(\w+)\s+(\S+)$/),
+    path = new RE2(/([^/]+)\.(\w+)$/);
+  const start = process.cpuUsage();
+  for (let round = 0; round < 8; round++)
+    for (const text of texts) {
+      assert.deepEqual([...file.exec(text)], ['a.log', 'a', 'log']);
+      assert.equal(words.search(text), text.lastIndexOf('\n') + 1);
+      assert.equal(path.test(text), true);
+    }
+  assertCpuBelow(start, 300_000);
+});
+
+test('a match before $ is the leftmost one, wherever it starts', () => {
+  const file = /(\w+)\.(txt|log)$/;
+  for (const length of [1, 250, 251, 252, 253, 300, 5000]) {
+    const name = 'a'.repeat(length),
+      text = `${'- '.repeat(400)}${name}.log`;
+    for (const flags of ['', 'g', 'd']) {
+      const match = new RE2(file, flags).exec(text);
+      assert.deepEqual([match.index, match[1].length, match[2]], [800, length, 'log']);
+    }
+    assert.equal(new RE2(file).test(text), true);
+    assert.equal(new RE2(file).replace(text, '<$1>'), `${'- '.repeat(400)}<${name}>`);
+    assert.equal(new RE2(file).exec(`${text}\n`), null);
+    assert.equal(new RE2(file).test(`${text}!`), false);
+  }
+});
+
+test('an empty match at the end of a long text is a match', () => {
+  const text = `${'z'.repeat(600)} `;
+  const re = new RE2(/(x+)?\B$/);
+  assert.equal(re.test(text), true);
+  assert.equal(re.search(text), text.length);
+  assert.deepEqual([...re.exec(text)], ['', undefined]);
+  assert.equal(re.test('z'.repeat(600)), false);
+  assert.equal(re.exec('z'.repeat(600)), null);
+});
+
+test('a search back from $ keeps surrogate pairs whole', () => {
+  // The position 256 units before the end is once between two pairs and once inside of one.
+  for (const tail of ['.log', 'a.log'])
+    for (const count of [120, 125, 126, 127, 200]) {
+      const name = '😀'.repeat(count),
+        text = `${'- '.repeat(400)}${name}${tail}`;
+      const match = new RE2(/([^\s-]+)\.(txt|log)$/).exec(text);
+      assert.equal(match.index, 800);
+      assert.equal(match[0], name + tail);
+      // Without an end of the run: only the last pair can come before the point.
+      const last = new RE2(/(\p{So}|\w)\.(txt|log)\n*$/).exec(text);
+      assert.equal(last[0], tail === '.log' ? '😀.log' : 'a.log');
+    }
+});
+
+test('a search back from $ respects lastIndex, multiline and \\z', () => {
+  const text = `a.txt\n${'- '.repeat(400)}abcdef.log`;
+  const re = new RE2(/(\w+)\.(txt|log)$/g);
+  for (const [lastIndex, index] of [
+    [0, 806],
+    [7, 806],
+    [806, 806],
+    [809, 809],
+  ]) {
+    re.lastIndex = lastIndex;
+    assert.equal(re.exec(text).index, index);
+    assert.equal(re.lastIndex, text.length);
+  }
+  re.lastIndex = 812;
+  assert.equal(re.exec(text), null);
+  assert.equal(new RE2(/(\w+)\.(txt|log)$/m).exec(text).index, 0);
+  assert.equal(new RE2(/(\w+)\.(txt|log)$/y).exec(text), null);
+  assert.equal(new RE2('(\\w+)\\.(txt|log)\\z', 'm').exec(text).index, 806);
+});
