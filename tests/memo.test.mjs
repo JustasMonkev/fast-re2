@@ -156,10 +156,16 @@ test('a stream of different texts rarely samples and never promotes a mismatch',
 });
 
 test('a rotation too large for the copies backs off without freezing a new rotation', () => {
-  const rotation = (count) => {
+  const short = longText('other');
+  const tooLong = longText('other', (1 << 18) + 1);
+  const rotation = (count, noisy = false) => {
     const texts = Array.from({ length: count }, (_, i) => longText(`doc ${count}.${i}!`, 200_000));
     const entries = Array(count).fill(null);
+    let other = null,
+      pass = 0;
     return () => {
+      // Regularly dropping an unrelated pattern's text must not restart sampling.
+      if (noisy) other = rememberText(pass++ % 2 ? short : tooLong, other);
       let misses = 0,
         samples = 0;
       for (const [i, text] of texts.entries()) {
@@ -171,9 +177,9 @@ test('a rotation too large for the copies backs off without freezing a new rotat
       return { misses, samples };
     };
   };
-  // Eight original texts plus ten copies fit. Replacing a hot copy on every pass of twenty
-  // patterns used to allocate about 31 MB of temporary buffers in the next 4,000 calls.
-  const crowded = rotation(20);
+  // Eight original texts plus ten copies fit. With the extra pattern resetting the backoff,
+  // the next 200 passes used to allocate 50 temporary buffers (20 MB).
+  const crowded = rotation(20, true);
   for (let pass = 0; pass < 200; pass++) crowded();
   let samples = 0;
   for (let pass = 0; pass < 200; pass++) samples += crowded().samples;
@@ -184,19 +190,20 @@ test('a rotation too large for the copies backs off without freezing a new rotat
   assert.equal(fits().misses, 0);
 });
 
-test('cheap hits need no copies and do not keep the next pattern from getting one', () => {
-  for (const hit of ['found', (prefix) => prefix.includes('found')]) {
+test('cheap searches need no copies and do not keep the next pattern from getting one', () => {
+  // An early literal or scanner hit, or a two-byte literal absent from a one-byte text.
+  for (const probe of ['found', (prefix) => prefix.includes('found'), '世']) {
     const entries = Array(16).fill(null);
     for (const mixed of [false, true]) {
-      // Alternating hits and misses put a hit at every sixteenth position. Sampling
-      // the same positions on each pass would never get to the expensive misses.
+      // Alternating cheap and expensive searches put a cheap one at every sixteenth position.
+      // Sampling the same positions on each pass would never get to the expensive misses.
       const texts = entries.map((_, i) =>
-        longText(`${!mixed || i % 2 ? 'found' : 'absent'} ${i}!`),
+        longText('a'.repeat(512) + `${!mixed || i % 2 ? 'found' : 'absent'} ${i}!`, 2048),
       );
       for (let pass = 0; pass < 250; pass++)
         for (const [i, text] of texts.entries())
           if (entries[i]?.text !== text)
-            entries[i] = rememberText(text, entries[i], !mixed || i % 2 ? hit : null);
+            entries[i] = rememberText(text, entries[i], !mixed || i % 2 ? probe : null);
       if (!mixed) assert.ok(entries.filter((entry) => entry.text !== null).length <= LIMIT);
       else {
         for (let i = 0; i < entries.length; i += 2) assert.equal(entries[i].text, texts[i]);
