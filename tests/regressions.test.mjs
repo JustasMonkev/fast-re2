@@ -225,8 +225,8 @@ test(
   },
 );
 
-const inNewProcess = (code) =>
-  execFileSync(process.execPath, ['-e', code], {
+const inNewProcess = (code, ...args) =>
+  execFileSync(process.execPath, [...args, '-e', code], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     encoding: 'utf8',
   }).trim();
@@ -1094,4 +1094,57 @@ test('a repeat of what can be empty goes on after a character at the limit of th
   } finally {
     delete process.env.FAST_RE2_UTF8;
   }
+});
+
+test('a pattern does not keep the texts it was used on', () => {
+  // Each text is 2 MB, more than what is remembered on purpose, and used by a pattern of its own.
+  const code = `
+    const RE2 = require('./re2.js');
+    const size = 1 << 21;
+    const patterns = [',\\\\s*', '\\\\s+', '\\\\r?\\\\n', ', ', 'foo|bar', '(?i)foo', '(\\\\w+)=(\\\\w+)'];
+    const calls = {
+      split: (re, text) => re.split(text),
+      splitLimit: (re, text) => re.split(text, 2),
+      test: (re, text) => re.test(text),
+      exec: (re, text) => re.exec(text),
+      match: (re, text) => re.match(text),
+      replace: (re, text) => re.replace(text, '-'),
+      replaceFn: (re, text) => re.replace(text, () => '-'),
+    };
+    const used = () => {
+      // One collection is not enough: the memory of Buffers is freed in the background.
+      for (let i = 0; i < 4; i++) gc();
+      const { heapUsed, external } = process.memoryUsage();
+      return heapUsed + external;
+    };
+    const run = (call, re, isBuffer) => {
+      const text = Buffer.alloc(size, 'foo=bar, 12\\r\\n' + 'x'.repeat(5000));
+      call(re, isBuffer ? text : text.toString('latin1'));
+    };
+    const kept = [];
+    const leaks = [];
+    for (const [name, call] of Object.entries(calls))
+      for (const isBuffer of [false, true]) {
+        const res = patterns.map((source) => new RE2(source, name.startsWith('split') ? '' : 'g'));
+        kept.push(res);
+        const before = used();
+        for (const re of res) run(call, re, isBuffer);
+        const texts = (used() - before) / size;
+        if (texts > 3) leaks.push(name + (isBuffer ? ' Buffer' : '') + ': ' + texts.toFixed(1));
+      }
+    console.log(leaks.join(', ') || 'none', kept.length);
+  `;
+  assert.equal(inNewProcess(code, '--expose-gc'), 'none 14');
+});
+
+test('the first split of a pattern gives what later ones do', () => {
+  for (const source of [',', ',\\s*', '\\s+', '\\r?\\n', 'foo|bar', '[a-z]+', '(,)'])
+    for (const text of ['a, b,c', 'a\r\nb\nc', 'a\nb', 'xfooybarz', 'é, 🙂\r\nfoo', 'NONE'])
+      for (const limit of [undefined, 1, 2]) {
+        const expected = text.split(new RegExp(source, 'u'), limit);
+        const re = new RE2(source);
+        assert.deepEqual(re.split(text, limit), expected, `${source} ${text}`);
+        re.split('other foo, text\r\n', 1);
+        assert.deepEqual(re.split(text, limit), expected, `${source} ${text}`);
+      }
 });
