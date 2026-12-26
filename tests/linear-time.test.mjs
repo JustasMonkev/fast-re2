@@ -170,13 +170,38 @@ TOKENIZERS['^ and subarray of a Buffer'] = (text) => {
   return tokens;
 };
 
+// Count how far the literal searches travel. A short timing sample can be zero on Windows,
+// and the tokenizer's own work can drown out a search that keeps reading the entire suffix.
+function searchDistance(run) {
+  let distance = 0;
+  const strings = String.prototype.indexOf,
+    bytes = Buffer.prototype.indexOf;
+  const measure = (indexOf) =>
+    function (needle, from = 0, ...rest) {
+      const at = indexOf.call(this, needle, from, ...rest);
+      distance += Math.max(0, (at < 0 ? this.length : at) - from);
+      return at;
+    };
+  try {
+    String.prototype.indexOf = measure(strings);
+    Buffer.prototype.indexOf = measure(bytes);
+    run();
+  } finally {
+    String.prototype.indexOf = strings;
+    Buffer.prototype.indexOf = bytes;
+  }
+  return distance;
+}
+
 for (const [name, tokenize] of Object.entries(TOKENIZERS)) {
-  test(`a tokenizer takes time for the length only: ${name}`, () => {
+  test(`a tokenizer's literal searches grow at most linearly: ${name}`, () => {
     const line = 'const total = [a](3, beta) / <b> 12;\n';
     const lineTokens = tokenize(line);
-    const small = best(() => assert.equal(tokenize(line.repeat(500)), 500 * lineTokens));
-    const large = best(() => assert.equal(tokenize(line.repeat(8000)), 8000 * lineTokens));
-    // 16 times the text; quadratic would be 256 times the time
-    assert.ok(large < Math.max(small, 2) * 80, `${small} ms, then ${large} ms`);
+    const cost = (n) =>
+      searchDistance(() => assert.equal(tokenize(line.repeat(n)), n * lineTokens));
+    const small = cost(128),
+      large = cost(512);
+    // Four times the text: scanning each remaining suffix would cost 16 times as much.
+    assert.ok(large <= 8 * small, `${small} units, then ${large}`);
   });
 }
