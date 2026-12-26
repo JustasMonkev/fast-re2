@@ -1148,3 +1148,59 @@ test('the first split of a pattern gives what later ones do', () => {
         assert.deepEqual(re.split(text, limit), expected, `${source} ${text}`);
       }
 });
+
+test('patterns of a set that share loops in front are still told apart', () => {
+  const patterns = [
+    '^(?:.*/)?foo$',
+    '^(?:.*/)?foo/[^/]*\\.js$',
+    '^(?:.*/)?bar$',
+    '^(?:.*/)??bar$',
+    '^(?:.*/)?[^/]*\\.js$',
+    '^(?:.*/)?',
+    '^(?:.*/)?$',
+    '^(?:.*/)+foo$',
+    '^(?:.*/)*foo$',
+    '^(?:[^/]*/)?foo$',
+    '^(?:.*/)?foo$',
+    '^(?:.*/)?\\bfoo\\b',
+    '^(?:.*/)?(?:.*-)?a$',
+    '^(?:.*/)?(?:.*-)?b$',
+    '^x{2,3}y',
+    '^x{2,3}z',
+    '^x{2,4}z',
+    '^(?:.*/)?(?i:k)1',
+    '^(?:.*/)?[Kk]2',
+    '^(?:.*/)?é',
+    '^(?:.*/)?è',
+    '(?s)^(?:.*/)?q$',
+  ];
+  const texts = [
+    '',
+    'foo',
+    'a/foo',
+    'a/b/foo/x.js',
+    'foo/x.js',
+    'bar',
+    'z/bar',
+    'xbar',
+    'a/',
+    '/foo',
+  ];
+  texts.push('p/c-a', 'c-b', 'a\n/foo', 'xxy', 'xxxz', 'xxxxz', 'a/\u212a1', 'a/\u212a2', 'K2');
+  texts.push('a/é', 'è', '\n/q', 'a/foo-', '\ud83d\ude00/foo');
+  for (const anchor of ['unanchored', 'start', 'both']) {
+    const set = new RE2.Set(patterns, 'u', { anchor }),
+      begin = anchor === 'unanchored' ? '' : '^',
+      end = anchor === 'both' ? '$' : '',
+      each = patterns.map((p) => new RE2(`${begin}(?:${p})${end}`, 'u'));
+    for (const text of texts) {
+      const expected = each.flatMap((re, i) => (re.test(text) ? [i] : []));
+      assert.deepEqual(set.match(text), expected, `${anchor}: ${text}`);
+      assert.deepEqual(set.match(Buffer.from(text)), expected, `${anchor}: ${text}, as bytes`);
+      assert.equal(set.test(text), expected.length > 0);
+    }
+  }
+  // More loops that nest than prefixes are shared.
+  const loops = Array.from({ length: 130 }, (_, i) => '(?:a*b)?'.repeat(i) + 'c');
+  assert.equal(new RE2.Set(loops, 'u', { anchor: 'both' }).match('abc').length, 129);
+});
