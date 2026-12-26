@@ -78,13 +78,16 @@ The engine loads the same packed Unicode ranges on every Node.js version. It dec
 as needed, rather than reconstructing them by testing the host's Unicode properties.
 
 The linear-time guarantee applies to one search with a fixed pattern. `replace()`, `split()`, global
-`match()`, `matchAll()`, `exec()` and `test()` loops search once for every match. On strings, they
-can skip a suffix the DFA has already ruled out across up to eight recent states. For example, with
-`a.*[0-9]|a` or `a(?:aa)*b|a` on `'a'.repeat(n)`, the first searches rule out the suffix and later
-searches reuse that work. This does not guarantee linear time for every loop: patterns that visit
-more than eight distinct non-joining states across consecutive searches (such as `a(?:a{9})*b|a`)
-can still take quadratic time. If both the pattern and a long text come from users, use `test()`,
-`search()` or a single `exec()`, or limit the length of the text.
+`match()`, `matchAll()`, `exec()` and `test()` loops search once for every match, and each search may
+read on after its match to look for a longer one. On strings, once the DFA has done so in vain for as
+long as the rest of the text, it reads the rest backward to learn where another match can still
+follow, and later searches stop where none can. For example, `/\*[\s\S]*?\*/|[/*]` and
+`a(?:a{9})*b|a` then take linear time in a loop.
+
+This does not guarantee linear time for every loop. `exec()` and `test()` loops over a Buffer do not
+share this work, and patterns that repeat something that can be empty at least twice, such as
+`(?:\w*,?){3,}!|\w`, still read on to choose their match. If both the pattern and a long text come
+from users, use `test()`, `search()` or a single `exec()`, or limit the length of the text.
 
 ### Generated code
 
