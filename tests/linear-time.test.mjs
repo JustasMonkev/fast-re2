@@ -82,3 +82,24 @@ test('patterns that would compile to something huge are refused', () => {
   assert.throws(() => new RE2('a{1001}'), SyntaxError);
   assert.throws(() => new RE2('(?:(?:\\pL{100}){100}){9}'), SyntaxError);
 });
+
+test('paths cost about the same with few or many globs in a set', () => {
+  // Every pattern begins with the same loop. No path comes twice, so a cache of texts cannot help.
+  const name = (i) => (i * 7919 + 100_003).toString(36);
+  const cost = (count) => {
+    const names = Array.from({ length: count }, (_, i) => name(i));
+    const set = new RE2.Set(
+      names.map((x) => `^(?:.*/)?${x}(?:/.*)?$`),
+      'u',
+    );
+    const paths = Array.from({ length: 3000 }, (_, i) => `${name(i + 9000)}/${name(i)}/${i}.js`);
+    assert.deepEqual(set.match(`a/${names[7]}/b`), [7]);
+    for (const path of paths) set.match(path);
+    return best(() => {
+      for (const path of paths) set.match(path);
+    });
+  };
+  const few = cost(25),
+    many = cost(800);
+  assert.ok(many < Math.max(few, 2) * 20, `${few} ms, then ${many} ms`);
+});
