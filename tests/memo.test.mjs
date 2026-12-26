@@ -154,3 +154,53 @@ test('a stream of different texts rarely samples and never promotes a mismatch',
   }
   assert.ok(samples > 0 && samples <= 6, `${samples} samples`);
 });
+
+test('a rotation too large for the copies backs off without freezing a new rotation', () => {
+  const rotation = (count) => {
+    const texts = Array.from({ length: count }, (_, i) => longText(`doc ${count}.${i}!`, 200_000));
+    const entries = Array(count).fill(null);
+    return () => {
+      let misses = 0,
+        samples = 0;
+      for (const [i, text] of texts.entries()) {
+        if (entries[i]?.text === text) continue;
+        misses++;
+        entries[i] = rememberText(text, entries[i]);
+        if (entries[i].text === null) samples++;
+      }
+      return { misses, samples };
+    };
+  };
+  // Eight original texts plus ten copies fit. Replacing a hot copy on every pass of twenty
+  // patterns used to allocate about 31 MB of temporary buffers in the next 4,000 calls.
+  const crowded = rotation(20);
+  for (let pass = 0; pass < 200; pass++) crowded();
+  let samples = 0;
+  for (let pass = 0; pass < 200; pass++) samples += crowded().samples;
+  assert.ok(samples <= 2, `${samples} samples after warmup`);
+
+  const fits = rotation(16);
+  for (let pass = 0; pass < 200; pass++) fits();
+  assert.equal(fits().misses, 0);
+});
+
+test('cheap hits need no copies and do not keep the next pattern from getting one', () => {
+  for (const hit of ['found', (prefix) => prefix.includes('found')]) {
+    const entries = Array(16).fill(null);
+    for (const mixed of [false, true]) {
+      // Alternating hits and misses put a hit at every sixteenth position. Sampling
+      // the same positions on each pass would never get to the expensive misses.
+      const texts = entries.map((_, i) =>
+        longText(`${!mixed || i % 2 ? 'found' : 'absent'} ${i}!`),
+      );
+      for (let pass = 0; pass < 250; pass++)
+        for (const [i, text] of texts.entries())
+          if (entries[i]?.text !== text)
+            entries[i] = rememberText(text, entries[i], !mixed || i % 2 ? hit : null);
+      if (!mixed) assert.ok(entries.filter((entry) => entry.text !== null).length <= LIMIT);
+      else {
+        for (let i = 0; i < entries.length; i += 2) assert.equal(entries[i].text, texts[i]);
+      }
+    }
+  }
+});
