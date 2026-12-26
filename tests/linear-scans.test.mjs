@@ -400,3 +400,72 @@ test('Unicode class repetitions on Buffers avoid byte-level DFA thrashing', () =
   assert.equal(word.test(large), true);
   assert.equal(word.search(large), 1024);
 });
+
+test('a long fixed repeat is not read again from every start of a search', () => {
+  // V8 reads up to 200 characters from each of these starts, the engine one.
+  const hex = Buffer.alloc(2_000_000, '0123456789abcdef').toString('latin1');
+  const words = Buffer.alloc(1_000_000, 'ab cde f ').toString('latin1');
+  for (const [source, text] of [
+    ['[0-9a-f]{200}[g-z]', hex],
+    ['([0-9a-f]{200})([g-z])', hex],
+    ['(?:[0-9a-f]{100}){2}[ \\t]+[*]?[\\w.]+', hex],
+    ['\\w+(?:\\s\\w+){150}[#%]', words],
+    ['\\b\\w+(?:\\s\\w+){150}[#%]', words],
+  ]) {
+    const start = process.cpuUsage();
+    assert.equal(new RE2(source).exec(text), null);
+    assert.equal(new RE2(source, 'g').match(text), null);
+    assert.equal(new RE2(source, 'g').replace(text, 'x'), text);
+    assertCpuBelow(start, 500_000);
+  }
+});
+
+test('long fixed repeats find what a RegExp finds', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  const texts = [
+    '',
+    sha.slice(1),
+    sha,
+    `${sha}  a.js`,
+    `x ${sha}${sha}\t*b.js\n${sha} c.js`,
+    `sha1:${sha} \u{1f600}${sha}  \u{1f600}d ${sha}  e`,
+    'one two three four five six# seven',
+    '1:22:333:4444:5555:6666:abcd:ef01 tail',
+  ];
+  for (const source of [
+    '[0-9a-f]{40}',
+    '(?<sum>[0-9a-f]{40})[ \\t]+[*]?(?<file>[\\w.]+)',
+    '^[0-9a-f]{40}$',
+    '\\b[0-9a-f]{40}\\b',
+    'sha1:([0-9a-f]{40})',
+    '(0[0-9a-f]{39})\\s',
+    '(?:sha1:)?[0-9a-f]{40}',
+    '(\\w+)(?:\\s(\\w+)){5}[#%]',
+    '\\b\\w+(?:\\s\\w+){5}[#%]',
+    '(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}',
+  ])
+    for (const flags of ['', 'd', 'g', 'y', 'm', 'gm']) {
+      const ours = new RE2(source, flags);
+      const native = new RegExp(source, flags + 'u');
+      for (const text of texts)
+        for (const lastIndex of [0, 3]) {
+          if (lastIndex > text.length) continue;
+          const at = `/${source}/${flags} from ${lastIndex} in ${JSON.stringify(text)}`;
+          ours.lastIndex = native.lastIndex = /[gy]/.test(flags) ? lastIndex : 0;
+          const found = ours.exec(text);
+          const expected = native.exec(text);
+          assert.deepEqual(found && [...found], expected && [...expected], at);
+          assert.equal(found?.index, expected?.index, at);
+          assert.deepEqual(
+            found?.indices && [...found.indices],
+            expected?.indices && [...expected.indices],
+            at,
+          );
+          ours.lastIndex = native.lastIndex = 0;
+          assert.equal(ours.test(text), native.test(text), at);
+          ours.lastIndex = native.lastIndex = 0;
+          assert.equal(ours.replace(text, '<$&>'), text.replace(native, '<$&>'), at);
+          assert.equal(String(ours.replace(Buffer.from(text), '-')), text.replace(native, '-'), at);
+        }
+    }
+});
