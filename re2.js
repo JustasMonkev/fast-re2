@@ -300,7 +300,7 @@ function makeLiteralTest(literal) {
     } else found = text.includes(literal);
     // Comparing shorter texts costs as much as searching them.
     if (text.length > SHORT_TEXT) {
-      entry = memoLib().rememberText(text, entry);
+      entry = memoLib().rememberText(text, entry, found ? literal : null);
       lastResult = found;
     }
     return found;
