@@ -1178,7 +1178,7 @@ test('a pattern does not keep the texts it was used on', () => {
         const texts = (used() - before) / size;
         if (texts > 3) leaks.push(name + (isBuffer ? ' Buffer' : '') + ': ' + texts.toFixed(1));
       }
-    console.log(leaks.join(', ') || 'none', kept.length);
+    console.log([leaks.join(', ') || 'none', kept.length].join(' '));
   `;
   assert.equal(inNewProcess(code, '--expose-gc'), 'none 14');
 });

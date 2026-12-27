@@ -22,4 +22,6 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm test
+        env:
+          FORCE_COLOR: '1'
       - run: npm run test:types
