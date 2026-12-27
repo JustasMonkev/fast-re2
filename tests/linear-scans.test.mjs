@@ -294,13 +294,15 @@ test('a loop over a Buffer keeps neither the Buffer nor a copy once it ends', ()
     loop(1000);
     const before = used();
     const keep = Array.from({ length: 8 }, () => loop(4_000_000));
-    console.log(used() - before, keep.length);
+    console.log(JSON.stringify([used() - before, keep.length]));
   `;
-  const retained = execFileSync(process.execPath, ['--expose-gc', '-e', script], {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    encoding: 'utf8',
-  });
-  assert.ok(parseInt(retained) < 10 << 20, `retained ${parseInt(retained)} bytes`);
+  const [retained] = JSON.parse(
+    execFileSync(process.execPath, ['--expose-gc', '-e', script], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      encoding: 'utf8',
+    }),
+  );
+  assert.ok(retained < 10 << 20, `retained ${retained} bytes`);
 });
 
 test('byte literal search bails out when the rare byte repeats throughout a Buffer', () => {

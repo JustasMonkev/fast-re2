@@ -128,7 +128,7 @@ test('a file whose first load was stopped half-way is loaded again', () => {
   assert.equal(run(setup + tables), 'yes');
   const memo = `leaveHalfLoaded('./lib/memo.js');
     const text = 'x'.repeat(300) + 'ab';
-    console.log(new RE2('ab').test(text), RE2.prototype.exec.call(new RE2('a+b', 'g'), text)[0]);`;
+    console.log([new RE2('ab').test(text), RE2.prototype.exec.call(new RE2('a+b', 'g'), text)[0]].join(' '));`;
   assert.equal(run(setup + memo), 'true ab');
   const set = `leaveHalfLoaded('./lib/parse.js');
     console.log(new RE2.Set(['a+b']).match('aab').join());`;
@@ -138,6 +138,6 @@ test('a file whose first load was stopped half-way is loaded again', () => {
     const ids = [root + '-sibling/in-progress.js', root + '/tests/in-progress.js'];
     const pending = ids.map(id => require.cache[id] = new Module(id));
     for (const name of ['parse', 'memo', 'fast', 'engine']) leaveHalfLoaded('./lib/' + name + '.js');
-    console.log(RE2.Set(['a+b']).test('aab'), ids.every((id, i) => require.cache[id] === pending[i]));`;
+    console.log([RE2.Set(['a+b']).test('aab'), ids.every((id, i) => require.cache[id] === pending[i])].join(' '));`;
   assert.equal(run(setup + chain), 'true true');
 });
