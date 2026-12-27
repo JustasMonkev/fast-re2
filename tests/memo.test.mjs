@@ -221,3 +221,100 @@ test('a scanner that can skip most of the text does not copy fresh slices', (t) 
   const copies = from.mock.calls.filter(({ arguments: args }) => args[1] === 'utf16le');
   assert.equal(copies.length, 0);
 });
+
+test('public test() avoids copy churn on early hits, absent wide literals and crowded rotations', (t) => {
+  const utf16Copies = (mock) =>
+    mock.calls.filter(({ arguments: args }) => args[1] === 'utf16le').length;
+
+  // Early literal hits (including freshly recreated equal slices) and absent two-byte literals
+  // on ASCII inputs should never allocate detached UTF-16 copies.
+  const from = t.mock.method(Buffer, 'from');
+  const earlyRes = Array.from({ length: 20 }, (_, i) => new RE2(`foo${i}!`));
+  const earlyDocs = earlyRes.map((_, i) => `foo${i}!`.padEnd(4096, 'x'));
+  for (let pass = 0; pass < 200; pass++)
+    for (let i = 0; i < earlyRes.length; i++) assert.equal(earlyRes[i].test(earlyDocs[i]), true);
+
+  const wideRes = Array.from({ length: 16 }, (_, i) => new RE2(`世${i}`));
+  const asciiDocs = wideRes.map((_, i) => `doc-${i} `.padEnd(4096, 'a'));
+  for (let pass = 0; pass < 200; pass++)
+    for (let i = 0; i < wideRes.length; i++) assert.equal(wideRes[i].test(asciiDocs[i]), false);
+
+  const sliceRes = Array.from({ length: 16 }, () => new RE2('found'));
+  const sliceParents = sliceRes.map(
+    (_, i) => `zzz${String(i).padStart(2, '0')}${'世'.repeat(512)}found${'世'.repeat(3500)}zzz`,
+  );
+  for (let pass = 0; pass < 200; pass++)
+    for (let i = 0; i < sliceRes.length; i++)
+      assert.equal(sliceRes[i].test(sliceParents[i].slice(3, -3)), true);
+
+  assert.equal(utf16Copies(from.mock), 0, 'cheap or early-hit searches copied buffers');
+
+  // A rotation larger than the 4 MiB copy budget must stay backed off even when an unrelated
+  // pattern alternates short and oversized texts alongside it.
+  const crowdedRes = Array.from({ length: 20 }, () => new RE2('late-needle'));
+  const crowdedDocs = crowdedRes.map(
+    (_, i) => `${String(i).padStart(2, '0')}${'a'.repeat(199_980)}late-needle`,
+  );
+  const noisy = new RE2('late-needle');
+  const shortDoc = 'late-needle'.padEnd(500, 'a');
+  const hugeDoc = 'late-needle'.padEnd(270_000, 'a');
+  const runCrowded = (passes) => {
+    for (let pass = 0; pass < passes; pass++) {
+      assert.equal(noisy.test(pass % 2 ? shortDoc : hugeDoc), true);
+      for (let i = 0; i < crowdedRes.length; i++)
+        assert.equal(crowdedRes[i].test(crowdedDocs[i]), true);
+    }
+  };
+  runCrowded(200);
+  const before = utf16Copies(from.mock);
+  runCrowded(200);
+  const after = utf16Copies(from.mock) - before;
+  assert.ok(after <= 2, `copied ${after} buffers during steady oversized rotation`);
+});
+
+test('rotating more than eight patterns stops rescanning long strings', (t) => {
+  // Covers every memoized public test() path: plain and keyed ASCII literals (re2.js),
+  // non-ASCII literals (lib/fast.js), and compiled run scanners (when codegen is enabled).
+  const cases = [
+    ['foo1', 'foo1'],
+    ['aaaaaz503', 'aaaaaz503'],
+    ['é_503', 'é_503'],
+    ...(process.env.FAST_RE2_CODEGEN === '0' ? [] : [['\\d{7,}', '1234567']]),
+  ];
+  const count = 20;
+  for (const [source, hit] of cases) {
+    const patterns = Array.from({ length: count }, () => new RE2(source));
+    const texts = patterns.map((_, i) => {
+      const tag = `doc-${i} `;
+      const tail = i % 3 === 0 ? hit : 'end';
+      return tag + 'a'.repeat(2048 - tag.length - tail.length) + tail;
+    });
+    const expectedHits = Math.ceil(count / 3);
+    // Enough passes to clear any prior backoff and promote every pattern past the eight slots.
+    for (let pass = 0; pass < 250; pass++) {
+      let hits = 0;
+      for (let i = 0; i < count; i++) hits += +patterns[i].test(texts[i]);
+      assert.equal(hits, expectedHits);
+    }
+    // After warmup, rotating calls must hit the cache instead of rescanning the strings.
+    const includes = t.mock.method(String.prototype, 'includes');
+    const indexOf = t.mock.method(String.prototype, 'indexOf');
+    const charCodeAt = t.mock.method(String.prototype, 'charCodeAt');
+    let hits = 0;
+    for (let pass = 0; pass < 5; pass++)
+      for (let i = 0; i < count; i++) hits += +patterns[i].test(texts[i]);
+    const scans =
+      includes.mock.callCount() + indexOf.mock.callCount() + charCodeAt.mock.callCount();
+    // Prove the spy observes an uncached scan on a brand-new string.
+    const unseen = patterns[0].test('z'.repeat(2048));
+    const uncachedScans =
+      includes.mock.callCount() + indexOf.mock.callCount() + charCodeAt.mock.callCount() - scans;
+    includes.mock.restore();
+    indexOf.mock.restore();
+    charCodeAt.mock.restore();
+    assert.equal(hits, expectedHits * 5);
+    assert.equal(unseen, false);
+    assert.ok(uncachedScans > 0, `${source}: spy did not observe an uncached scan`);
+    assert.equal(scans, 0, `${source}: rescanned ${scans} times across ${count} rotating texts`);
+  }
+});
