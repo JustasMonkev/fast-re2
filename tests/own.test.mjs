@@ -122,15 +122,3 @@ test('a set reports the patterns that match, in order', () => {
   assert.deepEqual(set.match('nothing'), []);
   assert.equal(set.test('xxx'), true);
 });
-
-test('long repetitions of a Unicode class on bytes, the largest programs there are', () => {
-  const re = new RE2('x(\\p{P}{595,})y?');
-  const marks = '-«.»'.repeat(200);
-  for (let i = 0; i < 3; ++i) {
-    const match = re.exec(Buffer.from(`é x${marks}yz`));
-    assert.equal(match.index, 3);
-    assert.equal(match[0].toString(), `x${marks}y`);
-    assert.equal(match[1].toString(), marks);
-    assert.equal(re.exec(Buffer.from(`x${marks.slice(0, 594)}y`)), null);
-  }
-});

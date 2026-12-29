@@ -4,6 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import RE2 from '../re2.js';
+import { assertCpuBelow } from './cpu-time.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -20,8 +21,7 @@ test('case-insensitive literal scanner stays linear on repeated anchors in strin
   const start = process.cpuUsage();
   assert.equal(re.test(text), false);
   assert.equal(re.test(buf), false);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 300_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 300_000);
 
   // Correctness after bailout: mixed case, overlapping prefix, non-ASCII, and Buffer match.
   const hitText = 'İ' + 'z'.repeat(20_000) + 'Z'.repeat(4000) + 'z'.repeat(4000) + '!';
@@ -50,8 +50,7 @@ test('repeated binary and scx Unicode properties avoid textual expansion blowup'
   const inClass = '[' + '\\p{ID_Continue}'.repeat(500) + ']';
   const start = process.cpuUsage();
   const re = new RE2(inClass);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 300_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 300_000);
   assert.ok(
     re.internalSource.length < 32_768,
     `internalSource expanded to ${re.internalSource.length} chars`,
@@ -81,11 +80,7 @@ test('repeated binary and scx Unicode properties avoid textual expansion blowup'
   assert.throws(() => new RE2('[\\p{IDC}]'.repeat(400)), /pattern too large/);
   assert.equal(new RE2('[\\p{L}]').test('a'), true);
   assert.throws(() => new RE2('[\\p{L}]'.repeat(500)), /pattern too large/);
-  const seqCpu = process.cpuUsage(seqStart);
-  assert.ok(
-    seqCpu.user + seqCpu.system < 300_000,
-    `size check took ${(seqCpu.user + seqCpu.system) / 1000} ms of CPU time`,
-  );
+  assertCpuBelow(seqStart, 300_000);
 
   // RE2.Set must also avoid expansion blowup.
   const set = new RE2.Set([inClass, '\\p{scx=Latn}']);
@@ -104,8 +99,7 @@ test('the time to compile a pattern grows with its length only', () => {
   assert.throws(() => new RE2('\\p{'.repeat(n)), /invalid character class range/);
   assert.throws(() => new RE2('(?:'.repeat(n) + 'a' + 'b)'.repeat(n)), /nests too deeply/);
   assert.throws(() => new RE2('(?:'.repeat(n) + 'a.' + '|b.)'.repeat(n)), /nests too deeply/);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 1_500_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 1_500_000);
 });
 
 test('character classes with POSIX brackets or leading ] keep Unicode property semantics', () => {

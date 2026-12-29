@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Machine } from '../lib/engine.js';
 import { Pattern } from '../lib/fast.js';
 import RE2 from '../re2.js';
+import { leastCpuMs } from './cpu-time.mjs';
 
 // pattern, text of about n characters that nearly matches. Backtracking engines need exponential
 // or at least cubic time for these.
@@ -21,17 +22,6 @@ const HARD = [
   ['(a*)*\\b(a*)*!!', (n) => 'a'.repeat(n)],
 ];
 
-const best = (fn) => {
-  let least = Infinity;
-  for (let i = 0; i < 3; ++i) {
-    const start = process.cpuUsage();
-    fn();
-    const { user, system } = process.cpuUsage(start);
-    least = Math.min(least, (user + system) / 1000);
-  }
-  return least;
-};
-
 for (const [pattern, text] of HARD) {
   test(`time grows with the length only: ${pattern}`, () => {
     const short = text(20_000);
@@ -43,8 +33,8 @@ for (const [pattern, text] of HARD) {
       'test on bytes': (s) => new RE2(pattern).test(Buffer.from(s)),
     };
     for (const [name, call] of Object.entries(calls)) {
-      const small = best(() => call(short));
-      const large = best(() => call(long));
+      const small = leastCpuMs(() => call(short), 3);
+      const large = leastCpuMs(() => call(long), 3);
       // 16 times the text; quadratic would be 256 times the time
       assert.ok(large < Math.max(small, 2) * 80, `${name}: ${small} ms, then ${large} ms`);
     }
@@ -60,9 +50,9 @@ test('a set that can only match at the start of a text does not read all of it',
       assert.equal(set.test(subject), false);
       assert.deepEqual(set.match(subject), []);
     }
-    return best(() => {
+    return leastCpuMs(() => {
       for (let i = 0; i < 100; ++i) set.match(subject);
-    });
+    }, 3);
   };
   const caret = names.map((name) => '^' + name);
   // Reading 4 MB 100 times takes tens of milliseconds at least.
@@ -116,9 +106,9 @@ test('paths cost about the same with few or many globs in a set', () => {
     const paths = Array.from({ length: 3000 }, (_, i) => `${name(i + 9000)}/${name(i)}/${i}.js`);
     assert.deepEqual(set.match(`a/${names[7]}/b`), [7]);
     for (const path of paths) set.match(path);
-    return best(() => {
+    return leastCpuMs(() => {
       for (const path of paths) set.match(path);
-    });
+    }, 3);
   };
   const few = cost(25),
     many = cost(800);
@@ -137,9 +127,9 @@ test('texts cost about the same with few or many Chinese terms in a set', () => 
     assert.deepEqual(set.match(`a${term(7)}b`), [7]);
     assert.deepEqual(set.match(Buffer.from(`a${term(7)}b`)), [7]);
     for (const text of texts) set.match(text);
-    return best(() => {
+    return leastCpuMs(() => {
       for (const text of texts) set.match(text);
-    });
+    }, 3);
   };
   const few = cost(50),
     many = cost(3000);

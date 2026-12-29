@@ -4,11 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import RE2 from '../re2.js';
-
-function assertCpuBelow(start, limit) {
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < limit, `took ${(user + system) / 1000} ms of CPU time`);
-}
+import { assertCpuBelow } from './cpu-time.mjs';
 
 test('global searches reuse a failed continuation instead of rescanning the suffix', () => {
   const text = 'a'.repeat(64_000);
@@ -443,10 +439,9 @@ test('global bounded runs consume only the match, including whole code points', 
     const text = 'a'.repeat(96_000);
     const start = process.cpuUsage();
     const hits = re.match(text);
-    const { user, system } = process.cpuUsage(start);
+    assertCpuBelow(start, 300_000);
     assert.equal(hits.length, pattern === '[a-z]{4,6}' ? 16_000 : 24_000);
     assert.equal(hits.join(''), text);
-    assert.ok(user + system < 300_000, `${pattern} took ${(user + system) / 1000} ms`);
   }
   assert.deepEqual(new RE2('[^x]{4}', 'g').match('a😀bb😀aa'), ['a😀bb']);
   assert.deepEqual(new RE2('[a-z]{4}\\b', 'g').match('abcdefghijk'), ['hijk']);
@@ -465,8 +460,7 @@ test('quoted words and multiline prefixes skip rejected spans', () => {
   assert.equal(words.test(quotes + '"a bb"'), true);
   assert.equal(lines.match(rejected), null);
   assert.deepEqual(lines.match(rejected + '\naaax!'), ['aaax!']);
-  const { user, system } = process.cpuUsage(start);
-  assert.ok(user + system < 300_000, `took ${(user + system) / 1000} ms`);
+  assertCpuBelow(start, 300_000);
 });
 
 test('pivot windows preserve boundaries, indices and the start of a rejected prefix', () => {
@@ -478,9 +472,8 @@ test('pivot windows preserve boundaries, indices and the start of a rejected pre
   let count = 0;
   const start = process.cpuUsage();
   while (re.exec(text)) count++;
-  const { user, system } = process.cpuUsage(start);
+  assertCpuBelow(start, 300_000);
   assert.equal(count, 28_000);
-  assert.ok(user + system < 300_000, `took ${(user + system) / 1000} ms`);
   const delimited = new RE2('[^!]*\\bXYZ[^!]*!', 'g');
   assert.deepEqual(delimited.match('aXYZ XYZ!'.repeat(40)), Array(40).fill('aXYZ XYZ!'));
   assert.deepEqual(new RE2('[^X]*XYZ[^!]*!', 'g').match('XYZ!'.repeat(80)), Array(80).fill('XYZ!'));
@@ -547,9 +540,9 @@ test('Unicode class repetitions on Buffers avoid byte-level DFA thrashing', () =
     assert.equal(m3.index, 3);
     assert.equal(m3[0].toString(), alnum);
   }
-  const { user, system } = process.cpuUsage(start);
   // Matching these as bytes took about 25 s of CPU time, so a wide budget still catches it.
-  assert.ok(user + system < 2_000_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assertCpuBelow(start, 2_000_000);
+  assert.equal(punctRe.exec(Buffer.from(`x${punct.slice(0, 594)}y`)), null);
 
   // Non-ASCII Buffer test/search must still avoid materializing a Latin-1 copy.
   const large = Buffer.alloc(1 << 20, 0x20);

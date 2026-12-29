@@ -7,6 +7,7 @@ import test from 'node:test';
 import { Matcher, Pattern } from '../lib/fast.js';
 import RE2 from '../re2.js';
 import parse from '../lib/parse.js';
+import { leastCpuMs } from './cpu-time.mjs';
 
 const padding = 'z'.repeat(300);
 
@@ -174,22 +175,12 @@ test(
       x = Math.imul(x, 1103515245) + 12345;
       text += (x >>> 0).toString(16).padStart(8, '0') + (i % 64 ? '' : '\n');
     }
-    const least = (call) => {
-      let ms = Infinity;
-      for (let i = 0; i < 8; ++i) {
-        const start = process.cpuUsage();
-        call();
-        const { user, system } = process.cpuUsage(start);
-        ms = Math.min(ms, (user + system) / 1000);
-      }
-      return ms;
-    };
     const cls = '[0-9a-fA-F]',
       fields = [8, 4, 4, 4, 12],
       writtenOut = new RegExp(fields.map((n) => cls.repeat(n)).join('-'), 'g'),
       re = new RE2(fields.map((n) => `${cls}{${n}}`).join('-'), 'g');
-    const reference = least(() => assert.equal(text.match(writtenOut), null)),
-      ms = least(() => assert.equal(text.match(re), null));
+    const reference = leastCpuMs(() => assert.equal(text.match(writtenOut), null), 8),
+      ms = leastCpuMs(() => assert.equal(text.match(re), null), 8);
     // About 1 to 2 times as long; without the copies it was some 30 times.
     assert.ok(ms < Math.max(reference, 0.2) * 10, `${ms} ms, ${reference} ms written out`);
   },
