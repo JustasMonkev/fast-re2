@@ -691,14 +691,6 @@ test('a greedy prefix that can contain the pivot literal runs on to its last cop
   assert.equal(new RE2('b[^x]+ΩÉ').replace(Buffer.from(`${'b'.repeat(60)}ΩÉbΩÉ`), '').length, 0);
 });
 
-test('an optional group that can match empty keeps its capture after the first call', () => {
-  for (const p of ['()?', '(a?)?', '(?:(a|))?']) {
-    const re = new RE2(p);
-    re.exec('');
-    assert.deepEqual([...re.exec('')], ['', ''], p);
-  }
-});
-
 test('a pattern with \\C tests a string without the code made for Buffers', () => {
   assert.equal(new RE2('\\C*\\d_').test('9_'), true);
   assert.equal(new RE2('(\\C)*\\d_').test('x9_'), true);

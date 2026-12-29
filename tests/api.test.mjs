@@ -8,6 +8,8 @@ test('a group under a quantifier keeps what it matched on every call', () => {
   // JavaScript drops an empty or earlier iteration of such a group, RE2 does not
   const cases = [
     ['()?', '', ['', '']],
+    ['(a?)?', '', ['', '']],
+    ['(?:(a|))?', '', ['', '']],
     ['(a|)?x', 'x', ['x', '']],
     ['x(a?)?', 'x', ['x', '']],
     ['(?:(a)|b)+c', 'abc', ['abc', 'a']],

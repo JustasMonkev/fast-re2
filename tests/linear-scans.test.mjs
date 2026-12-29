@@ -550,6 +550,7 @@ test('Unicode class repetitions on Buffers avoid byte-level DFA thrashing', () =
   const { user, system } = process.cpuUsage(start);
   // Matching these as bytes took about 25 s of CPU time, so a wide budget still catches it.
   assert.ok(user + system < 2_000_000, `took ${(user + system) / 1000} ms of CPU time`);
+  assert.equal(punctRe.exec(Buffer.from(`x${punct.slice(0, 594)}y`)), null);
 
   // Non-ASCII Buffer test/search must still avoid materializing a Latin-1 copy.
   const large = Buffer.alloc(1 << 20, 0x20);
