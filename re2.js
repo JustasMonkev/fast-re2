@@ -1,6 +1,9 @@
 // @ts-self-types="./re2.d.ts"
 'use strict';
 
+// The native one, also after a program has set globalThis.RegExp to RE2.
+const { constructor: RegExp } = /./;
+
 // Everything but this file is loaded on first need: a literal pattern needs no parser, and many
 // patterns never need the engine.
 let cachedUtilTypes,
@@ -1084,9 +1087,7 @@ class RE2Object {
         }
         // Do not keep the last text alive after a loop. A write inside of a loop, such as the
         // lastIndex++ after an empty match, leaves what is known about the text as it is.
-        const shared = this.#shared;
-        if (this.#lastIndex === 0 && shared !== null && shared.tail !== null)
-          shared.tailText = shared.tail = null;
+        if (this.#lastIndex === 0) this.#resetLastIndex();
       } catch {
         throw new TypeError('Cannot set lastIndex of an invalid RE2 object.');
       }
@@ -1259,27 +1260,43 @@ class RE2Object {
     this.#lastIndex = 0;
     const shared = this.#shared;
     if (shared !== null) {
-      if (!shared.matcher) shared.keptSubject = null;
+      shared.keptSubject = null;
       if (shared.tail !== null) shared.tailText = shared.tail = null;
     }
+  }
+
+  /**
+   * After an error in a fast path: the methods of lib/fast.js to call instead, if a native RegExp
+   * failed because the text is too long for it, see Matcher.dropNative(). Throws all other errors.
+   */
+  static #withoutNative(re, error, text) {
+    if (!isRE2(re)) throwIllegalInvocation();
+    if (typeof text !== 'string' || !(error instanceof RangeError)) throw error;
+    const fast = fastMethods(),
+      matcher = fast.matcherOf(re);
+    if (!matcher) throw error;
+    matcher.dropNative(error, text);
+    re.#testRegExp = re.#testFn = re.#execRegExp = re.#execFn = null;
+    re.#matchFn = re.#splitFn = re.#replaceCache = null;
+    if (re.#simple) re.#simple.shortcut = null;
+    return fast;
   }
 
   // Each public method tries the fast paths installed for it first. Reading a private field also
   // rejects a receiver that is not an RE2 object.
   test(text = undefined) {
-    let testRegExp;
     try {
-      testRegExp = this.#testRegExp;
-    } catch {
-      throwIllegalInvocation();
+      const testRegExp = this.#testRegExp;
+      if (typeof text === 'string') {
+        if (testRegExp !== null && (text.length <= SHORT_TEXT || this.#testFn === null))
+          return testRegExp.test(text);
+        if (this.#testFn !== null) return this.#testFn(text);
+      } else if (this.#shared !== null && this.#shared.bufferTest !== null && Buffer.isBuffer(text))
+        return this.#shared.bufferTest(text);
+      return this.#testSlowPath(text);
+    } catch (error) {
+      return RE2Object.#withoutNative(this, error, text).test(this, text);
     }
-    if (typeof text === 'string') {
-      if (testRegExp !== null && (text.length <= SHORT_TEXT || this.#testFn === null))
-        return testRegExp.test(text);
-      if (this.#testFn !== null) return this.#testFn(text);
-    } else if (this.#shared !== null && this.#shared.bufferTest !== null && Buffer.isBuffer(text))
-      return this.#shared.bufferTest(text);
-    return this.#testSlowPath(text);
   }
 
   // Chooses a fast path for the test() calls to come where the pattern allows one, else asks the
@@ -1357,24 +1374,23 @@ class RE2Object {
   }
 
   exec(text = undefined) {
-    let execRegExp;
     try {
-      execRegExp = this.#execRegExp;
-    } catch {
-      throwIllegalInvocation();
+      const execRegExp = this.#execRegExp;
+      if (typeof text === 'string') {
+        if (execRegExp !== null && this.#lastIndex === 0) return execRegExp.exec(text);
+        if (this.#execFn !== null && (this.#updatesLastIndex || this.#lastIndex === 0))
+          return this.#execFn(text);
+      } else if (
+        this.#shared !== null &&
+        this.#shared.bufferExec !== null &&
+        Buffer.isBuffer(text) &&
+        (this.#updatesLastIndex || this.#lastIndex === 0)
+      )
+        return this.#shared.bufferExec(text);
+      return this.#execSlowPath(text);
+    } catch (error) {
+      return RE2Object.#withoutNative(this, error, text).exec(this, text);
     }
-    if (typeof text === 'string') {
-      if (execRegExp !== null && this.#lastIndex === 0) return execRegExp.exec(text);
-      if (this.#execFn !== null && (this.#updatesLastIndex || this.#lastIndex === 0))
-        return this.#execFn(text);
-    } else if (
-      this.#shared !== null &&
-      this.#shared.bufferExec !== null &&
-      Buffer.isBuffer(text) &&
-      (this.#updatesLastIndex || this.#lastIndex === 0)
-    )
-      return this.#shared.bufferExec(text);
-    return this.#execSlowPath(text);
   }
 
   // Like #testSlowPath; the paths chosen here are for a search from the start of a string.
@@ -1494,40 +1510,38 @@ class RE2Object {
     return fastMethods().search(this, text);
   }
   match(text = undefined) {
-    let matchFn;
     try {
-      matchFn = this.#matchFn;
-    } catch {
-      throwIllegalInvocation();
+      const matchFn = this.#matchFn;
+      if (typeof text === 'string' && matchFn !== null && this.#lastIndex <= text.length)
+        return matchFn(text);
+      if (
+        this.#shared !== null &&
+        this.#shared.bufferMatch !== null &&
+        Buffer.isBuffer(text) &&
+        this.#lastIndex <= text.length
+      )
+        return this.#shared.bufferMatch(text);
+      return fastMethods().match(this, text);
+    } catch (error) {
+      return RE2Object.#withoutNative(this, error, text).match(this, text);
     }
-    if (typeof text === 'string' && matchFn !== null && this.#lastIndex <= text.length)
-      return matchFn(text);
-    if (
-      this.#shared !== null &&
-      this.#shared.bufferMatch !== null &&
-      Buffer.isBuffer(text) &&
-      this.#lastIndex <= text.length
-    )
-      return this.#shared.bufferMatch(text);
-    return fastMethods().match(this, text);
   }
   split(text = undefined, limit = undefined) {
-    let splitFn;
     try {
-      splitFn = this.#splitFn;
-    } catch {
-      throwIllegalInvocation();
+      const splitFn = this.#splitFn;
+      if (typeof text === 'string' && text.length > 0 && splitFn !== null)
+        return splitFn(text, limit);
+      if (
+        this.#shared !== null &&
+        this.#shared.bufferSplit !== null &&
+        Buffer.isBuffer(text) &&
+        text.length > 0
+      )
+        return this.#shared.bufferSplit(text, limit);
+      return fastMethods().split(this, text, limit);
+    } catch (error) {
+      return RE2Object.#withoutNative(this, error, text).split(this, text, limit);
     }
-    if (typeof text === 'string' && text.length > 0 && splitFn !== null)
-      return splitFn(text, limit);
-    if (
-      this.#shared !== null &&
-      this.#shared.bufferSplit !== null &&
-      Buffer.isBuffer(text) &&
-      text.length > 0
-    )
-      return this.#shared.bufferSplit(text, limit);
-    return fastMethods().split(this, text, limit);
   }
   replace(text = undefined, replacement = undefined) {
     let replaceCache;
@@ -1539,7 +1553,11 @@ class RE2Object {
     if (typeof text === 'string' && this.#lastIndex <= text.length) {
       if (replaceCache !== null && replaceCache.replacement === replacement) {
         if (replaceCache.global) this.#resetLastIndex();
-        return replaceCache.replace(text);
+        try {
+          return replaceCache.replace(text);
+        } catch (error) {
+          return RE2Object.#withoutNative(this, error, text).replace(this, text, replacement);
+        }
       }
 
       if (this.#shared !== null && this.#shared.stringReplace !== null) {
