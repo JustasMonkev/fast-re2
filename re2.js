@@ -12,21 +12,35 @@ let cachedUtilTypes,
 
 // A script timeout (node:vm) can stop the first load half-way and leave a module without its
 // exports in require.cache. Retry only that dependency, not an importer still being evaluated.
-const loadOwnModule = (file, load) => {
-  const id = require.resolve(file);
-  if (require.cache[id]?.loaded === false) delete require.cache[id];
+// Bundlers have no file to resolve, and only know paths that are written out in the call.
+const loadOwnModule = (name, load, resolve) => {
+  const loaded = load();
+  if (name in loaded) return loaded;
+  delete require.cache[resolve()];
   return load();
 };
 const utilTypes = () => (cachedUtilTypes ??= require('node:util').types),
   parseLib = () =>
-    (cachedParseLib ??= loadOwnModule('./lib/parse.js', () => require('./lib/parse.js'))),
+    (cachedParseLib ??= loadOwnModule(
+      'parse',
+      () => require('./lib/parse.js'),
+      () => require.resolve('./lib/parse.js'),
+    )),
   memoLib = () =>
-    (cachedMemoLib ??= loadOwnModule('./lib/memo.js', () => require('./lib/memo.js'))),
+    (cachedMemoLib ??= loadOwnModule(
+      'rememberText',
+      () => require('./lib/memo.js'),
+      () => require.resolve('./lib/memo.js'),
+    )),
   // Both fast.js and engine.js take the parser's functions when they load.
   fastLib = () => (
     parseLib(),
     memoLib(),
-    (cachedFastLib ??= loadOwnModule('./lib/fast.js', () => require('./lib/fast.js')))
+    (cachedFastLib ??= loadOwnModule(
+      'bindRE2',
+      () => require('./lib/fast.js'),
+      () => require.resolve('./lib/fast.js'),
+    ))
   ),
   fastMethods = () => (cachedFastMethods ??= fastLib().bindRE2(privateAccess, RE2));
 
@@ -1015,8 +1029,10 @@ class RE2Object {
     flagsOf = (re) => re.#flags;
     sourceOf = (re) => re.#source;
 
+    const { exec } = this.prototype;
     privateAccess = {
       isRE2,
+      exec: (re, text) => exec.call(re, text),
       groupsOf,
       parsedAst: (re) => re.#parsedAst(),
       sharedState: (re) => re.#sharedState(),

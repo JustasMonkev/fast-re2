@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 import RE2 from '../re2.js';
+import { leastCpuMs } from './cpu-time.mjs';
 
 const milliseconds = (f) => {
   const start = process.cpuUsage();
@@ -115,19 +116,12 @@ test('exec() and test() loops over a Buffer are linear', () => {
     };
     const short = Buffer.from('a '.repeat(20_000));
     const long = new Uint8Array(Buffer.from('a '.repeat(320_000)));
-    // Windows CPU time can round the short run down to zero.
-    const least = (bytes, n) => {
-      let best = Infinity;
-      for (let i = 0; i < 3; i++) {
-        const start = performance.now();
-        assert.equal(count(bytes), n);
-        best = Math.min(best, performance.now() - start);
-      }
-      return best;
-    };
-    const small = least(short, 20_000);
-    const large = least(long, 320_000);
-    assert.ok(large < Math.max(small, 2) * 80, `${name}: ${small} ms, then ${large} ms`);
+    // Both read the same amount of text, so that Windows CPU time does not round one down to zero.
+    const small = leastCpuMs(() => {
+      for (let i = 0; i < 16; i++) assert.equal(count(short), 20_000);
+    }, 3);
+    const large = leastCpuMs(() => assert.equal(count(long), 320_000), 3);
+    assert.ok(large < Math.max(small, 10) * 4, `${name}: ${small} ms, then ${large} ms`);
   }
 });
 
@@ -1248,4 +1242,50 @@ test('a set compares a literal that has been compiled with one that has not', ()
   assert.deepEqual(set.match(''), [1, 2]);
   assert.deepEqual(set.match(Buffer.from('')), [1, 2]);
   assert.deepEqual(set.match(Buffer.from('ω')), [0, 1, 2]);
+});
+
+test('match() keeps a whole line that begins at the newline inside the last match', () => {
+  const lines = new RE2('^.*\\n.*$', 'gm');
+  const long = 'x'.repeat(300);
+  assert.deepEqual(lines.match(`${long}\n\nb`), [`${long}\n`, '\nb']);
+  assert.deepEqual(lines.match('\n:c\n.\n\nerror'), ['\n:c', '.\n', '\nerror']);
+  const blankLines = new RE2('^.*\\n\\n.*$', 'gm');
+  assert.deepEqual(blankLines.match(`${long}\n\n\n\nb`), [`${long}\n\n`, '\n\nb']);
+});
+
+test('match() does not call an exec() of a subclass or of the object', () => {
+  class Matching extends RE2 {
+    exec(text) {
+      return this.match(text);
+    }
+  }
+  assert.deepEqual([...new Matching('a(b)?', 'd').exec('xab')], ['ab', 'b']);
+
+  for (const [source, flags, text] of [
+    ['a', 'd', 'xab'],
+    ['(?:x+x+)+y', '', 'xxy'],
+  ]) {
+    const re = new RE2(source, flags);
+    const expected = [...new RE2(source, flags).exec(text)];
+    re.exec = () => ['replaced'];
+    assert.deepEqual([...re.match(text)], expected);
+    assert.deepEqual([...text.match(re)], expected);
+  }
+});
+
+test('a negated property in a class gets its other cases after it is negated', () => {
+  for (const [source, text, expected] of [
+    ['[\\P{Uppercase}]', 'a', true],
+    ['[\\P{Uppercase}]', 'A', true],
+    ['[^\\P{Uppercase}]', 'a', false],
+    ['[\\P{Lowercase}]', 'a', true],
+    ['[\\P{scx=Greek}]', 'μ', true],
+    ['\\P{Uppercase}', 'a', false],
+    ['[\\P{Lu}]', 'a', false],
+    ['[\\p{Uppercase}]', 'a', true],
+  ]) {
+    assert.equal(new RE2(source, 'iu').test(text), expected, `${source} on ${text}`);
+    assert.equal(new RE2(source, 'iu').test(Buffer.from(text)), expected, `${source} on bytes`);
+    assert.equal(new RE2.Set([source], 'iu').test(text), expected, `${source} in a set`);
+  }
 });

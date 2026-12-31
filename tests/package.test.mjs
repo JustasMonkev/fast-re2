@@ -141,3 +141,33 @@ test('a file whose first load was stopped half-way is loaded again', () => {
     console.log([RE2.Set(['a+b']).test('aab'), ids.every((id, i) => require.cache[id] === pending[i])].join(' '));`;
   assert.equal(run(setup + chain), 'true true');
 });
+
+test('a bundle, which has no files to look up, can load every part', () => {
+  const bundle = `
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const modules = {};
+    const load = (request) => {
+      if (request.startsWith('node:')) return require(request);
+      const name = path.basename(request);
+      if (!modules[name]) {
+        const module = (modules[name] = { exports: {} });
+        const code = fs.readFileSync(name === 're2.js' ? name : 'lib/' + name, 'utf8');
+        new Function('module', 'exports', 'require', code)(module, module.exports, load);
+      }
+      return modules[name].exports;
+    };
+    const RE2 = load('./re2.js');
+    console.log(JSON.stringify([
+      new RE2('(?:a|b)*c+$').exec('xabcc')[0],
+      new RE2('\\\\p{Lu}(\\\\C)', 'g').exec(Buffer.from('aBc')).index,
+      new RE2.Set(['a+b', 'c{2}']).match('aabcc'),
+      Object.keys(modules).sort(),
+    ]));`;
+  assert.deepEqual(JSON.parse(run(bundle)), [
+    'abcc',
+    1,
+    [0, 1],
+    ['engine.js', 'fast.js', 'memo.js', 'parse.js', 're2.js', 'tables.js'],
+  ]);
+});
