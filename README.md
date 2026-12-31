@@ -104,16 +104,25 @@ Found by comparing both on many millions of random patterns and texts:
 - **Lone surrogates.** A JavaScript string can contain half of a surrogate pair. `re2` then silently drops
   characters from the end of the text, so a match there is missed. Here a lone surrogate counts as one U+FFFD and
   the whole text is searched, and the same goes for one in a pattern. `replace()` and `split()` keep lone surrogates
-  they do not touch.
+  they do not touch, except with a replacer that has `useBuffers` and for patterns that are matched as bytes (`\C`,
+  and some with `\B`).
 - **Nesting.** Groups can be nested 250 deep. Beyond that the pattern is refused with a `SyntaxError`, and so are
-  more than 100 alternatives that each begin with the one before, as in `a|aa|aaa|…`. (A `RE2.Set` takes any number
-  of such patterns.)
+  more than 100 alternatives that each begin with the one before, as in `a|aa|aaa|…`. (A `RE2.Set` takes some
+  hundreds of such patterns, `re2` thousands.)
 - **`lastIndex` inside a surrogate pair.** Both continue behind the pair, but the results of `re2` then also
   depend on when the garbage collector runs.
 - **`RE2.Set` near its memory limit.** RE2's memory use is computed, not measured. For sets that need nearly all of
   `maxMem` (in tests up to a fifth less or more), one of the two may refuse what the other accepts.
 - **Patterns given as binary data that is not UTF-8** are refused by both, but the message can differ. A
   surrogate pair encoded as six bytes (CESU-8) is taken for the character it stands for.
+- **Repeated groups that can be empty.** For `(?:|a+)*` and the like, what `re2` matches depends on what
+  stands before the group: `(?:|a+)*` matches nothing of `aa`, but `((?:|a+)*)` all of it. Here both match nothing.
+- **Classes with both `[:alpha:]` and a property that RE2 does not know**, as in `[[:digit:]\p{ASCII}]`, work here.
+  `re2` closes such a class too early.
+- **`RegExp.$1` to `$9`, `RegExp.lastMatch`** and the like can change, because some searches use a native `RegExp`.
+- **Stricter types.** In TypeScript an `RE2` is not a `RegExp`, because it has no `compile()`, and the pieces of
+  `split()` can be `undefined`, as those of a group that did not match are. Code that compiled with `re2` may need a
+  cast: `re as unknown as RegExp`, `text.split(re) as string[]`.
 - **`lastIndex` is an accessor** of every object. `console.log(re)` shows it as `[Getter/Setter]`, it is `undefined`
   through a `Proxy`, and it cannot be assigned on an object made with `Object.create(re)`.
   A subclass must not declare a field of that name, which would hide the real one.
