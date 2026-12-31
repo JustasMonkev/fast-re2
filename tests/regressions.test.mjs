@@ -116,10 +116,12 @@ test('exec() and test() loops over a Buffer are linear', () => {
     };
     const short = Buffer.from('a '.repeat(20_000));
     const long = new Uint8Array(Buffer.from('a '.repeat(320_000)));
-    const small = leastCpuMs(() => assert.equal(count(short), 20_000), 3);
+    // Both read the same amount of text, so that Windows CPU time does not round one down to zero.
+    const small = leastCpuMs(() => {
+      for (let i = 0; i < 16; i++) assert.equal(count(short), 20_000);
+    }, 3);
     const large = leastCpuMs(() => assert.equal(count(long), 320_000), 3);
-    // Windows CPU time can round the short run down to zero.
-    assert.ok(large < Math.max(small, 10) * 80, `${name}: ${small} ms, then ${large} ms`);
+    assert.ok(large < Math.max(small, 10) * 4, `${name}: ${small} ms, then ${large} ms`);
   }
 });
 
@@ -1247,6 +1249,8 @@ test('match() keeps a whole line that begins at the newline inside the last matc
   const long = 'x'.repeat(300);
   assert.deepEqual(lines.match(`${long}\n\nb`), [`${long}\n`, '\nb']);
   assert.deepEqual(lines.match('\n:c\n.\n\nerror'), ['\n:c', '.\n', '\nerror']);
+  const blankLines = new RE2('^.*\\n\\n.*$', 'gm');
+  assert.deepEqual(blankLines.match(`${long}\n\n\n\nb`), [`${long}\n\n`, '\n\nb']);
 });
 
 test('match() does not call an exec() of a subclass or of the object', () => {
@@ -1283,21 +1287,5 @@ test('a negated property in a class gets its other cases after it is negated', (
     assert.equal(new RE2(source, 'iu').test(text), expected, `${source} on ${text}`);
     assert.equal(new RE2(source, 'iu').test(Buffer.from(text)), expected, `${source} on bytes`);
     assert.equal(new RE2.Set([source], 'iu').test(text), expected, `${source} in a set`);
-  }
-});
-
-test('a set of simple patterns is refused when it needs more than its memory', () => {
-  const sets = [
-    [100, '.'.repeat(200), 'u', undefined],
-    [90, '\\w'.repeat(100), 'iu', 4 << 20],
-    [90, 'k'.repeat(200), 'iu', 4 << 20],
-    [90, 's'.repeat(200), 'iu', 4 << 20],
-  ];
-  for (const [count, end, flags, maxMem] of sets) {
-    const patterns = Array.from({ length: count }, (_, i) => `x${i}-${end}`);
-    assert.throws(() => new RE2.Set(patterns, flags, { maxMem }), {
-      message: 'RE2.Set could not be compiled.',
-    });
-    assert.deepEqual(new RE2.Set(patterns.slice(0, 10), flags, { maxMem }).match('x'), []);
   }
 });

@@ -15,7 +15,7 @@ let cachedUtilTypes,
 // Bundlers have no file to resolve, and only know paths that are written out in the call.
 const loadOwnModule = (name, load, resolve) => {
   const loaded = load();
-  if (Object.hasOwn(loaded, name)) return loaded;
+  if (name in loaded) return loaded;
   delete require.cache[resolve()];
   return load();
 };
@@ -1029,8 +1029,10 @@ class RE2Object {
     flagsOf = (re) => re.#flags;
     sourceOf = (re) => re.#source;
 
+    const { exec } = this.prototype;
     privateAccess = {
       isRE2,
+      exec: (re, text) => exec.call(re, text),
       groupsOf,
       parsedAst: (re) => re.#parsedAst(),
       sharedState: (re) => re.#sharedState(),
