@@ -86,9 +86,10 @@ follow, and later searches stop where none can. For example, `/\*[\s\S]*?\*/|[/*
 
 This does not guarantee linear time for every loop. A Buffer can change between two calls of `exec()`
 or `test()`, so these compare the rest of it with a copy each time, or search it again if it is longer
-than 16 MB. Patterns that repeat something that can be empty at least twice, such as
-`(?:\w*,?){3,}!|\w`, still read on to choose their match. If both the pattern and a long text come
-from users, use `test()`, `search()` or a single `exec()`, or limit the length of the text.
+than 16 MB. Patterns that repeat something that can be empty at least twice, and that are large with
+all required copies written out, such as `(?:\w*,?){100,}!|\w`, still read on to choose their match. If
+both the pattern and a long text come from users, use `test()`, `search()` or a single `exec()`, or
+limit the length of the text.
 
 ### Generated code
 

@@ -979,7 +979,7 @@ test('a search between delimiters finds a literal that contains the delimiter', 
 test('a native RegExp that could not be built does not hide a match', () => {
   const text = 'zzzzzzz://a0Zaa.-a--Z://x' + ' .'.repeat(200);
   const pieces = ['', '', ' .'.repeat(200)];
-  const pattern = '[a-zA-Z0-9_.-]{7,}://[^"]?';
+  const pattern = '[a-zA-Z0-9_.-]{4,}://[^"]?';
   assert.deepEqual(new RE2(pattern, 'g').split(text), pieces);
   // V8 throws when the stack is nearly full. Here only the sticky RegExp fails, only once.
   const code = `
